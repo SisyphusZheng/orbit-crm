@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Send } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,11 +12,26 @@ import { formatRelative } from '@/lib/format';
 import { invalidateRecord, queryKeys } from '@/lib/query-keys';
 import type { Email, TargetType } from '@/lib/types';
 
-export function RecordEmails({ targetType, targetId }: { targetType: TargetType; targetId: string }) {
+export function RecordEmails({
+  targetType,
+  targetId,
+  /** person 详情带邮箱时由抽屉传入，撰写区自动带入收件人 */
+  defaultTo,
+}: {
+  targetType: TargetType;
+  targetId: string;
+  defaultTo?: string | null;
+}) {
   const queryClient = useQueryClient();
   const [mailTo, setMailTo] = useState('');
   const [mailSubject, setMailSubject] = useState('');
   const [mailBody, setMailBody] = useState('');
+  // 用户手动改过收件人后不再自动带入，避免覆盖输入
+  const mailToTouched = useRef(false);
+
+  useEffect(() => {
+    if (defaultTo && !mailToTouched.current) setMailTo(defaultTo);
+  }, [defaultTo]);
 
   const emailsQuery = useQuery({
     queryKey: queryKeys.record.emails(targetType, targetId),
@@ -89,7 +104,10 @@ export function RecordEmails({ targetType, targetId }: { targetType: TargetType;
       <div className="space-y-2 rounded-lg border p-2.5">
         <Input
           value={mailTo}
-          onChange={(event) => setMailTo(event.target.value)}
+          onChange={(event) => {
+            mailToTouched.current = true;
+            setMailTo(event.target.value);
+          }}
           placeholder="收件人邮箱…"
           aria-label="收件人邮箱"
         />

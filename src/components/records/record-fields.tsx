@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordLinkChip } from '@/components/records/record-links';
 import { StageChip } from '@/components/records/stage-chip';
 import { formatAmount, formatDate, formatRelative } from '@/lib/format';
 import { lostReasonLabel } from '@/lib/lost-reasons';
@@ -42,8 +43,27 @@ function fieldsOf(record: AnyRecord, targetType: TargetType): Field[] {
       label: '阶段',
       value: opportunity.stage ? <StageChip stage={opportunity.stage} /> : '—',
     },
-    { label: '公司', value: opportunity.company?.name ?? '—' },
-    { label: '主要联系人', value: opportunity.contact ? personName(opportunity.contact) : '—' },
+    // 公司/联系人渲染为可点击 chip：点击切换到对应记录，把商机接回业务链条
+    {
+      label: '公司',
+      value: opportunity.company ? (
+        <RecordLinkChip targetType="company" id={opportunity.company.id}>
+          {opportunity.company.name}
+        </RecordLinkChip>
+      ) : (
+        '—'
+      ),
+    },
+    {
+      label: '主要联系人',
+      value: opportunity.contact ? (
+        <RecordLinkChip targetType="person" id={opportunity.contact.id}>
+          {personName(opportunity.contact)}
+        </RecordLinkChip>
+      ) : (
+        '—'
+      ),
+    },
     { label: '预计成交', value: formatDate(opportunity.expectedCloseDate) },
     { label: '创建于', value: formatRelative(opportunity.createdAt) },
   ];

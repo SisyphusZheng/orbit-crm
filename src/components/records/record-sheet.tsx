@@ -16,6 +16,7 @@ import type { Company, FavoriteItem, Opportunity, Person, TargetType } from '@/l
 import { RecordEmails } from './record-emails';
 import { RecordFields } from './record-fields';
 import { RecordNotes } from './record-notes';
+import { RecordRelated } from './record-related';
 import { RecordTasks } from './record-tasks';
 import { RecordTimeline } from './record-timeline';
 import { ENTITY_PATH, recordName, TARGET_LABEL, type AnyRecord } from './record-types';
@@ -160,11 +161,19 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
           <ScrollArea className="min-h-0 flex-1">
             <div key={id} className="space-y-6 p-4">
               <RecordFields detail={detail} targetType={targetType} />
+              {/* 关联区块紧跟字段区：公司/联系人 ↔ 商机的链条就地可走 */}
+              <RecordRelated detail={detail} targetType={targetType} />
               {targetId && (
                 <>
                   <RecordNotes targetType={targetType} targetId={targetId} />
                   <RecordTasks targetType={targetType} targetId={targetId} />
-                  <RecordEmails targetType={targetType} targetId={targetId} />
+                  <RecordEmails
+                    targetType={targetType}
+                    targetId={targetId}
+                    defaultTo={
+                      targetType === 'person' ? ((detail as Person | undefined)?.email ?? null) : null
+                    }
+                  />
                   <RecordTimeline targetType={targetType} targetId={targetId} />
                 </>
               )}

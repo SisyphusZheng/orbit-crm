@@ -5,6 +5,8 @@ import { Building2, ListTodo, Loader2, Plus, Target, Trash2, User } from 'lucide
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { cn } from 'cn';
+import { format } from 'date-fns';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { DatePicker } from '@/components/common/date-picker';
 import { EmptyState } from '@/components/common/empty-state';
@@ -22,6 +24,14 @@ import { queryKeys } from '@/lib/query-keys';
 import type { Paginated, TargetType, Task } from '@/lib/types';
 
 type StatusFilter = 'open' | 'done';
+/** 进行中任务的到期筛选（客户端过滤：接口暂不支持按 dueAt 服务端筛选） */
+type DueFilter = 'all' | 'today' | 'overdue';
+
+const DUE_FILTER_LABEL: Record<DueFilter, string> = {
+  all: '全部',
+  today: '今日到期',
+  overdue: '逾期',
+};
 
 const TARGET_ROUTE: Record<TargetType, string> = {
   company: '/companies',
@@ -35,10 +45,19 @@ const TARGET_ICON: Record<TargetType, typeof Building2> = {
   opportunity: Target,
 };
 
+/** dueAt（ISO 串）→ 本地日历日 yyyy-MM-dd；无截止/非法值返回 null（date-fns 按本地时区格式化） */
+function dueDayKey(value: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return format(date, 'yyyy-MM-dd');
+}
+
 /** 任务页：独立任务 + 挂载在记录上的任务（来自详情抽屉），支持状态过滤与快速新建 */
 export default function TasksPage() {
   const router = useRouter();
   const [status, setStatus] = useState<StatusFilter>('open');
+  const [dueFilter, setDueFilter] = useState<DueFilter>('all');
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
@@ -89,7 +108,44 @@ export default function TasksPage() {
     onError: (error) => toast.error(error.message),
   });
 
+  // 行内改期：DatePicker 选中后直接 PATCH，空串视为清除截止
+  const rescheduleMutation = useMutation({
+    mutationFn: ({ task, dueAt }: { task: Task; dueAt: string }) =>
+      api(`/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ dueAt: dueAt || null }),
+      }),
+    onSuccess: invalidate,
+    onError: (error) => toast.error(error.message),
+  });
+
   const tasks = listQuery.data?.items ?? [];
+  // 「今日/逾期」按本地日历日比较（yyyy-MM-dd 字典序即日期序）
+  const todayKey = format(new Date(), 'yyyy-MM-dd');
+  const dayOf = (task: Task) => dueDayKey(task.dueAt);
+  const todayCount = tasks.filter((task) => dayOf(task) === todayKey).length;
+  const overdueCount = tasks.filter((task) => {
+    const day = dayOf(task);
+    return day !== null && day < todayKey;
+  }).length;
+  const visibleTasks =
+    status === 'open' && dueFilter !== 'all'
+      ? tasks.filter((task) => {
+          const day = dayOf(task);
+          if (dueFilter === 'today') return day === todayKey;
+          return day !== null && day < todayKey;
+        })
+      : tasks;
+
+  // 空态文案：区分「真没任务」与「当前筛选无匹配」，语调与现有文案一致
+  const emptyCopy =
+    status === 'done'
+      ? { title: '还没有已完成的任务', hint: '完成任务后会出现在这里，方便复盘跟进节奏。' }
+      : dueFilter === 'today'
+        ? { title: '今天没有到期任务', hint: '切回「全部」查看所有进行中的任务。' }
+        : dueFilter === 'overdue'
+          ? { title: '没有逾期任务', hint: '节奏不错，切回「全部」继续查看。' }
+          : { title: '没有进行中的任务', hint: '在记录详情里也能给具体公司/联系人/商机挂任务。' };
 
   return (
     <PageContainer>
@@ -135,6 +191,31 @@ export default function TasksPage() {
           </TabsList>
         </Tabs>
 
+        {/* 到期筛选 chips：只作用于进行中列表，客户端过滤当前页数据 */}
+        {status === 'open' && (
+          <div className="flex items-center gap-1.5" role="group" aria-label="按到期时间筛选">
+            {(['all', 'today', 'overdue'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={dueFilter === key}
+                onClick={() => setDueFilter(key)}
+                className={cn(
+                  'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                  dueFilter === key
+                    ? 'border-primary/40 bg-primary/10 font-medium text-primary'
+                    : 'border-border text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                )}
+              >
+                {DUE_FILTER_LABEL[key]}
+                {key !== 'all' && (
+                  <span className="tabular-nums">{key === 'today' ? todayCount : overdueCount}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="space-y-2">
           {listQuery.isPending && <ListSkeleton rows={4} withLeading lines={2} />}
           {listQuery.isError && (
@@ -145,18 +226,14 @@ export default function TasksPage() {
               retrying={listQuery.isFetching}
             />
           )}
-          {listQuery.isSuccess && tasks.length === 0 && (
+          {listQuery.isSuccess && visibleTasks.length === 0 && (
             <div className="rounded-lg border">
               <EmptyState
                 icon={ListTodo}
-                title={status === 'open' ? '没有进行中的任务' : '还没有已完成的任务'}
-                hint={
-                  status === 'open'
-                    ? '在记录详情里也能给具体公司/联系人/商机挂任务。'
-                    : '完成任务后会出现在这里，方便复盘跟进节奏。'
-                }
+                title={emptyCopy.title}
+                hint={emptyCopy.hint}
                 action={
-                  status === 'open' ? (
+                  status === 'open' && dueFilter === 'all' ? (
                     <Button size="sm" variant="outline" onClick={() => inputRef.current?.focus()}>
                       <Plus className="size-3.5" aria-hidden="true" />
                       新建任务
@@ -166,8 +243,10 @@ export default function TasksPage() {
               />
             </div>
           )}
-          {tasks.map((task) => {
+          {visibleTasks.map((task) => {
             const TargetIcon = task.targetType ? TARGET_ICON[task.targetType] : null;
+            const day = dayOf(task);
+            const overdue = status === 'open' && day !== null && day < todayKey;
             return (
               <div key={task.id} className="flex items-center gap-2.5 rounded-lg border p-3">
                 <Checkbox
@@ -186,8 +265,28 @@ export default function TasksPage() {
                   >
                     {task.title}
                   </p>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                    {task.dueAt && <span>截止 {formatDate(task.dueAt)}</span>}
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {overdue && <span className="text-destructive">已逾期</span>}
+                    {status === 'open' ? (
+                      // 行内改期：点开日历选新日期即 PATCH /api/tasks/:id
+                      <DatePicker
+                        value={day ?? ''}
+                        onChange={(next) => rescheduleMutation.mutate({ task, dueAt: next })}
+                        ariaLabel={`修改任务「${task.title}」的截止日期`}
+                        placeholder="设置截止日"
+                        clearable
+                        disabled={
+                          rescheduleMutation.isPending &&
+                          rescheduleMutation.variables?.task.id === task.id
+                        }
+                        className={cn(
+                          'h-6 w-fit gap-1 rounded-full border-transparent bg-transparent px-2 text-xs shadow-none',
+                          overdue && 'text-destructive',
+                        )}
+                      />
+                    ) : (
+                      task.dueAt && <span>截止 {formatDate(task.dueAt)}</span>
+                    )}
                     {task.targetType && task.targetId && TargetIcon && (
                       <button
                         type="button"
