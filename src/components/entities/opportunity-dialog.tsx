@@ -45,10 +45,13 @@ export function OpportunityDialog({
   open,
   onOpenChange,
   defaultValues,
+  defaultStageId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultValues?: Opportunity | null;
+  /** 新建时预选阶段（看板列底「+ 新建」传入） */
+  defaultStageId?: string | null;
 }) {
   const queryClient = useQueryClient();
   const isEdit = Boolean(defaultValues);
@@ -103,7 +106,7 @@ export function OpportunityDialog({
             }
           : {
               name: '',
-              stageId: stagesQuery.data?.[0]?.id ?? '',
+              stageId: defaultStageId ?? stagesQuery.data?.[0]?.id ?? '',
               amount: null,
               companyId: null,
               contactId: null,
@@ -111,7 +114,7 @@ export function OpportunityDialog({
             },
       );
     }
-  }, [open, defaultValues, form, stagesQuery.data]);
+  }, [open, defaultValues, defaultStageId, form, stagesQuery.data]);
 
   // 联系人选项变化后，若当前联系人不在列表中则清空
   useEffect(() => {
