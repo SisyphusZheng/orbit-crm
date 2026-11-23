@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     "Twenty-inspired CRM built with Next.js, Hono, TypeORM, shadcn/ui and Supabase",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
