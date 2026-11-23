@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "orbit-crm",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-15",
+  // nodejs_compat：TypeORM/pg 驱动依赖 Node API；
+  // populate_process_env：把 Worker 的 vars/secrets 注入 process.env，服务端代码无需改动
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Hyperdrive：Worker → CF 边缘连接池 → Supabase PG。
+  // 【部署前置】id 必须先在 Cloudflare 创建后替换本占位值，否则 deploy 后 Worker 拿不到数据库：
+  //   wrangler hyperdrive create orbit-pg --connection-string="<Supabase 事务池连接串(6543)>"
+  // localConnectionString 仅用于本地 wrangler dev（直连本地 PG 模拟），使用通用占位凭据。
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "TODO_CREATE_HYPERDRIVE_THEN_REPLACE",
+      "localConnectionString": "postgres://postgres:postgres@localhost:5432/crm"
+    }
+  ],
+  // 【构建期注意】NEXT_PUBLIC_* 会被 Next.js 内联进客户端 bundle，必须在构建环境注入，
+  // 写在这里的 vars 只对服务端运行时 process.env 生效，无法改变已打包的前端代码。
+  // 服务端敏感值（SUPABASE_SERVICE_ROLE_KEY、RESEND_API_KEY 等）用 `wrangler secret put`。
+  "vars": {
+    "NEXT_PUBLIC_SUPABASE_URL": "",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": ""
+  }
+}

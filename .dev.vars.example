@@ -1,0 +1,10 @@
+# 本地 wrangler dev / preview 用环境变量模板（复制为 .dev.vars；.dev.vars 已被 git 忽略）
+# 这些变量只在本地 workerd 预览时生效，生产部署用 `wrangler secret put` 注入。
+
+# OpenNext 在 workerd 中强制 NODE_ENV=production，无法用环境区分「本地预览」，
+# 因此本地预览显式打开开发直通（固定开发用户，免登录）。
+NODE_ENV=production
+ALLOW_DEV_BYPASS=true
+
+# 本地预览连接 Supabase（可选；留空则只依赖 Hyperdrive 指向的本地 PG）
+SUPABASE_SERVICE_ROLE_KEY=

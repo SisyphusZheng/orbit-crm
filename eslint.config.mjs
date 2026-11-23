@@ -12,6 +12,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 本仓构建/运行产物：OpenNext 输出、Wrangler 本地状态、覆盖率报告。
+    // 它们不是源码，若被扫描会产生上千条假 error，把真正的代码问题淹没。
+    ".open-next/**",
+    ".wrangler/**",
+    "coverage/**",
+    // 本地工具缓存
+    ".v2c/**",
   ]),
 ]);
 

@@ -1,3 +1,7 @@
+# 构建脚本白名单（pnpm 12 的 allowBuilds 配置）。
+# esbuild / workerd 需要执行 postinstall 安装二进制；其余显式关闭，避免隐式运行第三方安装脚本。
 allowBuilds:
+  esbuild: true
   sharp: false
   unrs-resolver: false
+  workerd: true
