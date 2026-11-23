@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
+import { Building2, CalendarDays, Link2, Plus, Tag, Users } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -99,36 +99,57 @@ function CompaniesContent() {
       accessorKey: 'name',
       header: '名称',
       enableSorting: true,
+      meta: { icon: Building2 },
       cell: ({ row }) => (
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-[20rem] items-center gap-2">
           <span
-            className={`flex size-6 items-center justify-center rounded text-xs font-semibold ${avatarColor(row.original.id)}`}
+            className={`flex size-6 shrink-0 items-center justify-center rounded text-xs font-semibold ${avatarColor(row.original.id)}`}
             aria-hidden="true"
           >
             {row.original.name.slice(0, 1).toUpperCase()}
           </span>
-          <span className="font-medium">{row.original.name}</span>
+          <span className="truncate font-medium" title={row.original.name}>
+            {row.original.name}
+          </span>
         </div>
       ),
     },
-    { accessorKey: 'domain', header: '域名', enableSorting: true, cell: ({ row }) => row.original.domain ?? '—' },
+    {
+      accessorKey: 'domain',
+      header: '域名',
+      enableSorting: true,
+      meta: { icon: Link2 },
+      cell: ({ row }) =>
+        row.original.domain ? (
+          <span
+            className="inline-flex max-w-[15rem] items-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground/80"
+            title={row.original.domain}
+          >
+            <span className="truncate">{row.original.domain}</span>
+          </span>
+        ) : (
+          '—'
+        ),
+    },
     {
       accessorKey: 'industry',
       header: '行业',
       enableSorting: true,
+      meta: { icon: Tag },
       cell: ({ row }) => row.original.industry ?? '—',
     },
     {
       accessorKey: 'employees',
       header: '规模',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', icon: Users },
       cell: ({ row }) => (row.original.employees ? `${row.original.employees} 人` : '—'),
     },
     {
       accessorKey: 'createdAt',
       header: '创建时间',
       enableSorting: true,
+      meta: { icon: CalendarDays },
       cell: ({ row }) => formatDate(row.original.createdAt),
     },
     {
@@ -136,7 +157,10 @@ function CompaniesContent() {
       header: '',
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+        <div
+          className="pointer-events-none flex justify-end gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+          onClick={(event) => event.stopPropagation()}
+        >
           <Button
             variant="ghost"
             size="sm"
@@ -169,6 +193,7 @@ function CompaniesContent() {
       <PageHeader
         title="公司"
         description="管理客户企业档案"
+        icon={Building2}
         actions={
           <Button onClick={openCreate}>
             <Plus className="size-4" aria-hidden="true" />
@@ -193,6 +218,9 @@ function CompaniesContent() {
         error={listQuery.isError ? (listQuery.error as Error).message : null}
         onRetry={() => void listQuery.refetch()}
         onRowClick={(row) => openRecord(row.id)}
+        entityLabel="公司"
+        onCreate={openCreate}
+        createLabel="新增公司"
         emptyLabel="还没有公司"
         emptyHint="新建第一家公司后，可以继续添加联系人与商机。"
         emptyAction={

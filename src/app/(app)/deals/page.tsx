@@ -2,7 +2,15 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
+import {
+  Building2,
+  CalendarDays,
+  CircleDollarSign,
+  GitBranch,
+  Plus,
+  Target,
+  User,
+} from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -83,6 +91,7 @@ function DealsContent() {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Opportunity | null>(null);
+  const [createStageId, setCreateStageId] = useState<string | null>(null);
   const [lostMove, setLostMove] = useState<PendingLostMove | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Opportunity | null>(null);
 
@@ -211,37 +220,46 @@ function DealsContent() {
       accessorKey: 'name',
       header: '商机',
       enableSorting: true,
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      meta: { icon: Target },
+      cell: ({ row }) => (
+        <span className="block max-w-[18rem] truncate font-medium" title={row.original.name}>
+          {row.original.name}
+        </span>
+      ),
     },
     {
       accessorKey: 'amount',
       header: '金额',
       enableSorting: true,
-      meta: { align: 'right' },
+      meta: { align: 'right', icon: CircleDollarSign },
       cell: ({ row }) => formatAmount(row.original.amount),
     },
     {
       id: 'stage',
       header: '阶段',
       enableSorting: false,
+      meta: { icon: GitBranch },
       cell: ({ row }) => (row.original.stage ? <StageChip stage={row.original.stage} /> : '—'),
     },
     {
       id: 'company',
       header: '公司',
       enableSorting: false,
+      meta: { icon: Building2 },
       cell: ({ row }) => row.original.company?.name ?? '—',
     },
     {
       id: 'contact',
       header: '联系人',
       enableSorting: false,
+      meta: { icon: User },
       cell: ({ row }) => (row.original.contact ? personName(row.original.contact) : '—'),
     },
     {
       accessorKey: 'expectedCloseDate',
       header: '预计成交',
       enableSorting: true,
+      meta: { icon: CalendarDays },
       cell: ({ row }) => formatDate(row.original.expectedCloseDate),
     },
     {
@@ -249,7 +267,10 @@ function DealsContent() {
       header: '',
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+        <div
+          className="pointer-events-none flex justify-end gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+          onClick={(event) => event.stopPropagation()}
+        >
           <Button
             variant="ghost"
             size="sm"
@@ -282,6 +303,7 @@ function DealsContent() {
       <PageHeader
         title="商机"
         description="销售管道：拖拽卡片流转阶段"
+        icon={Target}
         actions={
           <>
             <Tabs value={view} onValueChange={(value) => setView(value as ViewMode)}>
@@ -322,6 +344,11 @@ function DealsContent() {
             opportunities={kanbanQuery.data?.items ?? []}
             onMove={requestMove}
             onCardClick={(opportunity) => openRecord(opportunity.id)}
+            onCreate={(stageId) => {
+              setEditing(null);
+              setCreateStageId(stageId);
+              setDialogOpen(true);
+            }}
           />
         )
       ) : (
@@ -341,6 +368,12 @@ function DealsContent() {
           error={tableQuery.isError ? (tableQuery.error as Error).message : null}
           onRetry={() => void tableQuery.refetch()}
           onRowClick={(row) => openRecord(row.id)}
+          entityLabel="商机"
+          onCreate={() => {
+            setEditing(null);
+            setDialogOpen(true);
+          }}
+          createLabel="新增商机"
           emptyLabel="还没有商机"
           emptyHint="新建商机后可在看板里拖拽流转阶段。"
         />
@@ -351,9 +384,13 @@ function DealsContent() {
           open={dialogOpen}
           onOpenChange={(open) => {
             setDialogOpen(open);
-            if (!open) setEditing(null);
+            if (!open) {
+              setEditing(null);
+              setCreateStageId(null);
+            }
           }}
           defaultValues={editing}
+          defaultStageId={createStageId}
         />
       )}
 

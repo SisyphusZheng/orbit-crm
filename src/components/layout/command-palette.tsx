@@ -16,6 +16,7 @@ import {
 import { api, buildQuery } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import type { SearchResults } from '@/lib/types';
+import { OPEN_COMMAND_PALETTE_EVENT } from './command-palette-events';
 
 const NAV_ITEMS = [
   { href: '/dashboard', label: '仪表盘', icon: LayoutDashboard },
@@ -40,8 +41,17 @@ export function CommandPalette() {
         setQuery('');
       }
     }
+    // 侧边栏「搜索…」入口：命令面板已挂载时直接打开，不把 cmdk 依赖带进侧边栏 chunk
+    function onOpenRequest() {
+      setOpen(true);
+      setQuery('');
+    }
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpenRequest);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpenRequest);
+    };
   }, []);
 
   const searchQuery = useQuery({

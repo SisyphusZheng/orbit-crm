@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
+import { Briefcase, Building2, Mail, Phone, Plus, User, Users } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -97,36 +97,65 @@ function PeopleContent() {
       accessorKey: 'firstName',
       header: '姓名',
       enableSorting: true,
+      meta: { icon: User },
       cell: ({ row }) => (
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-[16rem] items-center gap-2">
           <span
-            className={`flex size-6 items-center justify-center rounded text-xs font-semibold ${avatarColor(row.original.id)}`}
+            className={`flex size-6 shrink-0 items-center justify-center rounded text-xs font-semibold ${avatarColor(row.original.id)}`}
             aria-hidden="true"
           >
             {personName(row.original).slice(0, 1).toUpperCase()}
           </span>
-          <span className="font-medium">{personName(row.original)}</span>
+          <span className="truncate font-medium" title={personName(row.original)}>
+            {personName(row.original)}
+          </span>
         </div>
       ),
     },
-    { accessorKey: 'email', header: '邮箱', enableSorting: true, cell: ({ row }) => row.original.email ?? '—' },
+    {
+      accessorKey: 'email',
+      header: '邮箱',
+      enableSorting: true,
+      meta: { icon: Mail },
+      cell: ({ row }) =>
+        row.original.email ? (
+          <span
+            className="inline-flex max-w-[17rem] items-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground/80"
+            title={row.original.email}
+          >
+            <span className="truncate">{row.original.email}</span>
+          </span>
+        ) : (
+          '—'
+        ),
+    },
     {
       accessorKey: 'phone',
       header: '电话',
       // 电话不在服务端 sortBy 白名单里，不提供排序入口（避免点了没反应）
       enableSorting: false,
-      cell: ({ row }) => row.original.phone ?? '—',
+      meta: { icon: Phone },
+      cell: ({ row }) =>
+        row.original.phone ? (
+          <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground/80">
+            {row.original.phone}
+          </span>
+        ) : (
+          '—'
+        ),
     },
     {
       accessorKey: 'jobTitle',
       header: '职位',
       enableSorting: true,
+      meta: { icon: Briefcase },
       cell: ({ row }) => row.original.jobTitle ?? '—',
     },
     {
       id: 'company',
       header: '公司',
       enableSorting: false,
+      meta: { icon: Building2 },
       cell: ({ row }) => row.original.company?.name ?? '—',
     },
     {
@@ -134,7 +163,10 @@ function PeopleContent() {
       header: '',
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+        <div
+          className="pointer-events-none flex justify-end gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+          onClick={(event) => event.stopPropagation()}
+        >
           <Button
             variant="ghost"
             size="sm"
@@ -167,6 +199,7 @@ function PeopleContent() {
       <PageHeader
         title="联系人"
         description="管理客户方联系人"
+        icon={Users}
         actions={
           <Button onClick={openCreate}>
             <Plus className="size-4" aria-hidden="true" />
@@ -191,6 +224,9 @@ function PeopleContent() {
         error={listQuery.isError ? (listQuery.error as Error).message : null}
         onRetry={() => void listQuery.refetch()}
         onRowClick={(row) => openRecord(row.id)}
+        entityLabel="联系人"
+        onCreate={openCreate}
+        createLabel="新增联系人"
         emptyLabel="还没有联系人"
         emptyHint="联系人可以挂在公司下，也可以独立存在。"
         emptyAction={
