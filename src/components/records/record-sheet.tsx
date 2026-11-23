@@ -1,20 +1,28 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Star, Trash2, X } from 'lucide-react';
+import { MoreHorizontal, Pencil, Star, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { api } from '@/lib/api-client';
-import { avatarColor, formatRelative } from '@/lib/format';
+import { formatRelative } from '@/lib/format';
 import { entityListKey, invalidateEntityWrite, queryKeys } from '@/lib/query-keys';
 import type { Company, FavoriteItem, Opportunity, Person, TargetType } from '@/lib/types';
 import { RecordEmails } from './record-emails';
 import { RecordFields } from './record-fields';
+import { TARGET_ICON } from './record-links';
 import { RecordNotes } from './record-notes';
 import { RecordRelated } from './record-related';
 import { RecordTasks } from './record-tasks';
@@ -55,6 +63,7 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
 
   const detail = detailQuery.data;
   const name = recordName(detail, targetType);
+  const TypeIcon = TARGET_ICON[targetType];
   const favorite = favoritesQuery.data?.find(
     (item) => item.targetType === targetType && item.targetId === targetId,
   );
@@ -93,58 +102,72 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
   return (
     <Sheet open={Boolean(targetId)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
-        <SheetHeader className="border-b px-4 py-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div
-                className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold ${avatarColor(targetId ?? '')}`}
-                aria-hidden="true"
-              >
-                {(name || '?').slice(0, 1).toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <SheetTitle className="truncate text-base">
-                  {name || (detailQuery.isError ? '加载失败' : '加载中…')}
-                </SheetTitle>
-                <div className="text-xs text-muted-foreground">
-                  {TARGET_LABEL[targetType]}
-                  {detail ? ` · 创建于 ${formatRelative(detail.createdAt)}` : ''}
-                </div>
-              </div>
+        <SheetHeader className="border-b px-4 py-3">
+          <div className="group flex items-center gap-2">
+            {/* 关闭在左，其次是类型图标 + 标题（Twenty 记录页的头部顺序） */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-ml-1 size-8 shrink-0 text-muted-foreground"
+              onClick={onClose}
+              title="关闭"
+              aria-label="关闭"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+            <span
+              className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-muted-foreground"
+              aria-hidden="true"
+            >
+              <TypeIcon className="size-3.5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <SheetTitle className="truncate text-[15px] leading-tight font-semibold">
+                {name || (detailQuery.isError ? '加载失败' : '加载中…')}
+              </SheetTitle>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                {TARGET_LABEL[targetType]}
+                {detail ? ` · 创建于 ${formatRelative(detail.createdAt)}` : ''}
+              </p>
             </div>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8"
-                disabled={toggleFavoriteMutation.isPending}
-                onClick={() => toggleFavoriteMutation.mutate()}
-                title={favorite ? '取消收藏' : '收藏'}
-                aria-label={favorite ? '取消收藏' : '收藏'}
-                aria-pressed={Boolean(favorite)}
-              >
-                <Star className={`size-4 ${favorite ? 'fill-amber-400 text-amber-400' : ''}`} aria-hidden="true" />
-              </Button>
-              {onEdit && detail && (
-                <Button variant="ghost" size="icon" className="size-8" onClick={() => onEdit(detail)} title="编辑" aria-label="编辑">
-                  <Pencil className="size-4" aria-hidden="true" />
+            {/* 收藏 / 编辑 / 删除收进 kebab，hover 头部才显形（键盘 focus 与移动端常驻） */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0 text-muted-foreground transition-opacity duration-150 max-sm:opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:data-[state=open]:opacity-100"
+                  aria-label="记录操作"
+                  title="记录操作"
+                >
+                  <MoreHorizontal className="size-4" aria-hidden="true" />
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8 text-destructive hover:text-destructive"
-                disabled={deleteMutation.isPending}
-                onClick={() => setDeleteOpen(true)}
-                title="删除"
-                aria-label="删除"
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-              </Button>
-              <Button variant="ghost" size="icon" className="size-8" onClick={onClose} title="关闭" aria-label="关闭">
-                <X className="size-4" aria-hidden="true" />
-              </Button>
-            </div>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                <DropdownMenuItem
+                  disabled={toggleFavoriteMutation.isPending}
+                  onSelect={() => toggleFavoriteMutation.mutate()}
+                >
+                  <Star className={favorite ? 'fill-amber-400 text-amber-400' : ''} aria-hidden="true" />
+                  {favorite ? '取消收藏' : '收藏'}
+                </DropdownMenuItem>
+                {onEdit && detail ? (
+                  <DropdownMenuItem onSelect={() => onEdit(detail)}>
+                    <Pencil aria-hidden="true" />
+                    编辑
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={deleteMutation.isPending}
+                  onSelect={() => setDeleteOpen(true)}
+                >
+                  <Trash2 aria-hidden="true" />
+                  删除
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </SheetHeader>
 
@@ -159,11 +182,11 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
         ) : (
           // min-h-0：flex 子项默认 min-height:auto 会撑破容器导致内容溢出且无法滚动
           <ScrollArea className="min-h-0 flex-1">
-            <div key={id} className="space-y-6 p-4">
+            <div key={id} className="space-y-5 p-5">
               <RecordFields detail={detail} targetType={targetType} />
               {/* 关联区块紧跟字段区：公司/联系人 ↔ 商机的链条就地可走 */}
               <RecordRelated detail={detail} targetType={targetType} />
-              {targetId && (
+              {targetId ? (
                 <>
                   <RecordNotes targetType={targetType} targetId={targetId} />
                   <RecordTasks targetType={targetType} targetId={targetId} />
@@ -176,7 +199,7 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
                   />
                   <RecordTimeline targetType={targetType} targetId={targetId} />
                 </>
-              )}
+              ) : null}
             </div>
           </ScrollArea>
         )}

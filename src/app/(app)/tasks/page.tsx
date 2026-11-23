@@ -1,12 +1,12 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
 import { Building2, ListTodo, Loader2, Plus, Target, Trash2, User } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from 'cn';
-import { format } from 'date-fns';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { DatePicker } from '@/components/common/date-picker';
 import { EmptyState } from '@/components/common/empty-state';
@@ -45,12 +45,35 @@ const TARGET_ICON: Record<TargetType, typeof Building2> = {
   opportunity: Target,
 };
 
+const TARGET_LABEL: Record<TargetType, string> = {
+  company: '公司',
+  person: '联系人',
+  opportunity: '商机',
+};
+
+/** 任务表列宽：标题自适应，其余固定；行高 52px 对齐 Twenty 列表 */
+const TASK_ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_88px_142px_104px_32px] items-center gap-2';
+
 /** dueAt（ISO 串）→ 本地日历日 yyyy-MM-dd；无截止/非法值返回 null（date-fns 按本地时区格式化） */
 function dueDayKey(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   return format(date, 'yyyy-MM-dd');
+}
+
+/** 状态 pill：带状态点，进行中=蓝点，已完成=绿点 */
+function StatusPill({ status }: { status: Task['status'] }) {
+  const done = status === 'done';
+  return (
+    <span className="inline-flex h-6 w-fit items-center gap-1.5 rounded-full border border-border/60 bg-muted/40 px-2 text-xs text-muted-foreground">
+      <span
+        className={cn('size-1.5 shrink-0 rounded-full', done ? 'bg-stage-won' : 'bg-chart-1')}
+        aria-hidden="true"
+      />
+      {done ? '已完成' : '进行中'}
+    </span>
+  );
 }
 
 /** 任务页：独立任务 + 挂载在记录上的任务（来自详情抽屉），支持状态过滤与快速新建 */
@@ -137,22 +160,21 @@ export default function TasksPage() {
         })
       : tasks;
 
-  // 空态文案：区分「真没任务」与「当前筛选无匹配」，语调与现有文案一致
+  // 空态文案：区分「真没任务」与「当前筛选无匹配」，语气统一为「暂无…」
   const emptyCopy =
     status === 'done'
-      ? { title: '还没有已完成的任务', hint: '完成任务后会出现在这里，方便复盘跟进节奏。' }
+      ? { title: '暂无已完成的任务', hint: '完成任务后会出现在这里，方便复盘跟进节奏。' }
       : dueFilter === 'today'
-        ? { title: '今天没有到期任务', hint: '切回「全部」查看所有进行中的任务。' }
+        ? { title: '今日暂无到期任务', hint: '切回「全部」查看所有进行中的任务。' }
         : dueFilter === 'overdue'
-          ? { title: '没有逾期任务', hint: '节奏不错，切回「全部」继续查看。' }
-          : { title: '没有进行中的任务', hint: '在记录详情里也能给具体公司/联系人/商机挂任务。' };
+          ? { title: '暂无逾期任务', hint: '节奏不错，切回「全部」继续查看。' }
+          : { title: '暂无进行中的任务', hint: '在记录详情里也能给具体公司/联系人/商机挂任务。' };
 
   return (
     <PageContainer>
       <PageHeader title="任务" description="跟进待办事项" />
 
-      {/* 左侧保持 PageContainer 的统一左基线，内部限宽到 3xl 让任务行不至于拉伸过长 */}
-      <div className="max-w-3xl space-y-5">
+      <div className="space-y-5">
         <div className="flex items-center gap-2">
           <Input
             ref={inputRef}
@@ -216,7 +238,7 @@ export default function TasksPage() {
           </div>
         )}
 
-        <div className="space-y-2">
+        <div>
           {listQuery.isPending && <ListSkeleton rows={4} withLeading lines={2} />}
           {listQuery.isError && (
             <ErrorState
@@ -227,7 +249,7 @@ export default function TasksPage() {
             />
           )}
           {listQuery.isSuccess && visibleTasks.length === 0 && (
-            <div className="rounded-lg border">
+            <div className="rounded-xl border">
               <EmptyState
                 icon={ListTodo}
                 title={emptyCopy.title}
@@ -243,76 +265,116 @@ export default function TasksPage() {
               />
             </div>
           )}
-          {visibleTasks.map((task) => {
-            const TargetIcon = task.targetType ? TARGET_ICON[task.targetType] : null;
-            const day = dayOf(task);
-            const overdue = status === 'open' && day !== null && day < todayKey;
-            return (
-              <div key={task.id} className="flex items-center gap-2.5 rounded-lg border p-3">
-                <Checkbox
-                  checked={task.status === 'done'}
-                  disabled={toggleMutation.isPending}
-                  onCheckedChange={() => toggleMutation.mutate(task)}
-                  aria-label={
-                    task.status === 'done' ? `标记任务「${task.title}」为未完成` : `完成任务「${task.title}」`
-                  }
-                />
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`text-sm font-medium ${
-                      task.status === 'done' ? 'text-muted-foreground line-through' : ''
-                    }`}
-                  >
-                    {task.title}
-                  </p>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    {overdue && <span className="text-destructive">已逾期</span>}
-                    {status === 'open' ? (
-                      // 行内改期：点开日历选新日期即 PATCH /api/tasks/:id
-                      <DatePicker
-                        value={day ?? ''}
-                        onChange={(next) => rescheduleMutation.mutate({ task, dueAt: next })}
-                        ariaLabel={`修改任务「${task.title}」的截止日期`}
-                        placeholder="设置截止日"
-                        clearable
-                        disabled={
-                          rescheduleMutation.isPending &&
-                          rescheduleMutation.variables?.task.id === task.id
-                        }
-                        className={cn(
-                          'h-6 w-fit gap-1 rounded-full border-transparent bg-transparent px-2 text-xs shadow-none',
-                          overdue && 'text-destructive',
-                        )}
-                      />
-                    ) : (
-                      task.dueAt && <span>截止 {formatDate(task.dueAt)}</span>
-                    )}
-                    {task.targetType && task.targetId && TargetIcon && (
-                      <button
-                        type="button"
-                        className="flex items-center gap-1 text-primary hover:underline"
-                        onClick={() =>
-                          router.push(`${TARGET_ROUTE[task.targetType!]}?record=${task.targetId}`)
-                        }
-                      >
-                        <TargetIcon className="size-3" aria-hidden="true" />
-                        查看关联记录
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
-                  aria-label={`删除任务「${task.title}」`}
-                  onClick={() => setDeleteTarget(task)}
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </Button>
+          {visibleTasks.length > 0 && (
+            <div className="overflow-hidden rounded-xl border">
+              <div
+                className={cn(
+                  TASK_ROW_GRID,
+                  'h-9 border-b bg-muted/20 px-3 text-xs text-muted-foreground',
+                )}
+              >
+                <span className="pl-7">任务</span>
+                <span>状态</span>
+                <span>截止日期</span>
+                <span>关联</span>
+                <span className="sr-only">操作</span>
               </div>
-            );
-          })}
+              {visibleTasks.map((task) => {
+                const TargetIcon = task.targetType ? TARGET_ICON[task.targetType] : null;
+                const day = dayOf(task);
+                const overdue = status === 'open' && day !== null && day < todayKey;
+                const dueToday = status === 'open' && day === todayKey;
+                return (
+                  <div
+                    key={task.id}
+                    className={cn(
+                      TASK_ROW_GRID,
+                      'group h-[52px] px-3 transition-colors hover:bg-accent/40',
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Checkbox
+                        checked={task.status === 'done'}
+                        disabled={toggleMutation.isPending}
+                        onCheckedChange={() => toggleMutation.mutate(task)}
+                        aria-label={
+                          task.status === 'done'
+                            ? `标记任务「${task.title}」为未完成`
+                            : `完成任务「${task.title}」`
+                        }
+                      />
+                      <p
+                        className={cn(
+                          'truncate text-sm',
+                          task.status === 'done'
+                            ? 'text-muted-foreground line-through'
+                            : 'font-medium',
+                        )}
+                        title={task.title}
+                      >
+                        {task.title}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <StatusPill status={task.status} />
+                    </div>
+                    <div className="min-w-0">
+                      {status === 'open' ? (
+                        // 行内改期：点开日历选新日期即 PATCH /api/tasks/:id
+                        <DatePicker
+                          value={day ?? ''}
+                          onChange={(next) => rescheduleMutation.mutate({ task, dueAt: next })}
+                          ariaLabel={`修改任务「${task.title}」的截止日期`}
+                          placeholder="设置截止日"
+                          clearable
+                          hideActionHint
+                          disabled={
+                            rescheduleMutation.isPending &&
+                            rescheduleMutation.variables?.task.id === task.id
+                          }
+                          className={cn(
+                            'h-7 w-fit max-w-full gap-1 rounded-md border-transparent bg-transparent px-1.5 text-xs shadow-none hover:bg-accent/60',
+                            overdue && 'text-destructive',
+                            dueToday && 'text-amber-500',
+                          )}
+                        />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {task.dueAt ? formatDate(task.dueAt) : '—'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      {task.targetType && task.targetId && TargetIcon ? (
+                        <button
+                          type="button"
+                          className="flex max-w-full cursor-pointer items-center gap-1 truncate text-xs text-muted-foreground transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          title="查看关联记录"
+                          onClick={() =>
+                            router.push(`${TARGET_ROUTE[task.targetType!]}?record=${task.targetId}`)
+                          }
+                        >
+                          <TargetIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{TARGET_LABEL[task.targetType]}</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground-weak">—</span>
+                      )}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100 max-sm:opacity-100"
+                      aria-label={`删除任务「${task.title}」`}
+                      onClick={() => setDeleteTarget(task)}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 

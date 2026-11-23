@@ -1,9 +1,10 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, Mail, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { EmptyState } from '@/components/common/empty-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -11,6 +12,7 @@ import { api, buildQuery } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
 import { invalidateRecord, queryKeys } from '@/lib/query-keys';
 import type { Email, TargetType } from '@/lib/types';
+import { RecordSection } from './record-section';
 
 export function RecordEmails({
   targetType,
@@ -64,8 +66,7 @@ export function RecordEmails({
     Boolean(mailTo.trim()) && Boolean(mailSubject.trim()) && Boolean(mailBody.trim());
 
   return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-medium">邮件</h3>
+    <RecordSection title="邮件" count={emailsQuery.data?.length}>
       <div className="space-y-2">
         {emailsQuery.data?.map((email) => (
           <div key={email.id} className="rounded-lg border p-2.5">
@@ -95,13 +96,19 @@ export function RecordEmails({
           </div>
         ))}
         {emailsQuery.data?.length === 0 && (
-          <p className="text-xs text-muted-foreground">还没有邮件往来</p>
+          <EmptyState
+            size="compact"
+            icon={Mail}
+            title="暂无邮件往来"
+            hint="从下方撰写第一封邮件，或等待收件同步。"
+            className="rounded-lg border border-dashed border-border/70"
+          />
         )}
         {emailsQuery.isError && (
           <p className="text-xs text-destructive">邮件加载失败：{emailsQuery.error.message}</p>
         )}
       </div>
-      <div className="space-y-2 rounded-lg border p-2.5">
+      <div className="mt-2 space-y-2 rounded-lg border p-2.5">
         <Input
           value={mailTo}
           onChange={(event) => {
@@ -135,6 +142,6 @@ export function RecordEmails({
         </Button>
         <p className="text-xs text-muted-foreground-weak">未配置邮件服务时为模拟发送（仅落库，不真实外发）</p>
       </div>
-    </section>
+    </RecordSection>
   );
 }

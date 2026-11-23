@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   CheckCircle2,
+  History,
   Mail,
   MailOpen,
   Pencil,
@@ -11,11 +12,13 @@ import {
   StickyNote,
   Trash2,
 } from 'lucide-react';
+import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { api, buildQuery } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import type { Activity, TargetType } from '@/lib/types';
+import { RecordSection } from './record-section';
 
 /**
  * 时间线事件图标：去彩。
@@ -42,9 +45,10 @@ export function RecordTimeline({ targetType, targetId }: { targetType: TargetTyp
   });
 
   return (
-    <section className="space-y-2 pb-4">
-      <h3 className="text-sm font-medium">时间线</h3>
-      {activitiesQuery.data?.length === 0 && <p className="text-xs text-muted-foreground">暂无动态</p>}
+    <RecordSection title="时间线" count={activitiesQuery.data?.length}>
+      {activitiesQuery.data?.length === 0 && (
+        <EmptyState size="compact" icon={History} title="暂无动态" hint="记录创建、阶段变更与往来动作会留在这里。" />
+      )}
       {activitiesQuery.isError && (
         <ErrorState
           title="时间线加载失败"
@@ -68,6 +72,6 @@ export function RecordTimeline({ targetType, targetId }: { targetType: TargetTyp
           );
         })}
       </div>
-    </section>
+    </RecordSection>
   );
 }

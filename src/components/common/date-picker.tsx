@@ -18,6 +18,8 @@ export interface DatePickerProps {
   disabled?: boolean;
   /** 是否显示「清除」 */
   clearable?: boolean;
+  /** 有值时是否在右侧显示「修改」提示（行内紧凑场景可关掉） */
+  hideActionHint?: boolean;
 }
 
 /** 本地时区的今天（toISOString 是 UTC，跨时区会差一天，这里手动减偏移） */
@@ -43,6 +45,7 @@ export function DatePicker({
   className,
   disabled = false,
   clearable = true,
+  hideActionHint = false,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
 
@@ -66,7 +69,7 @@ export function DatePicker({
         >
           <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="truncate">{value || placeholder}</span>
-          {value ? (
+          {value && !hideActionHint ? (
             <span className="ml-auto text-[12px] text-muted-foreground-weak">修改</span>
           ) : null}
         </button>

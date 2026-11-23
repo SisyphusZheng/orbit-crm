@@ -1,15 +1,17 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Loader2, StickyNote } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { EmptyState } from '@/components/common/empty-state';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { api, buildQuery } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
 import { invalidateRecord, queryKeys } from '@/lib/query-keys';
 import type { Note, TargetType } from '@/lib/types';
+import { RecordSection } from './record-section';
 
 export function RecordNotes({ targetType, targetId }: { targetType: TargetType; targetId: string }) {
   const queryClient = useQueryClient();
@@ -35,8 +37,7 @@ export function RecordNotes({ targetType, targetId }: { targetType: TargetType; 
   }
 
   return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-medium">备注</h3>
+    <RecordSection title="备注" count={notesQuery.data?.length}>
       <div className="space-y-2">
         {notesQuery.data?.map((note) => (
           <div key={note.id} className="rounded-lg border bg-muted/40 p-2.5">
@@ -44,12 +45,20 @@ export function RecordNotes({ targetType, targetId }: { targetType: TargetType; 
             <p className="mt-1 text-xs text-muted-foreground-weak">{formatRelative(note.createdAt)}</p>
           </div>
         ))}
-        {notesQuery.data?.length === 0 && <p className="text-xs text-muted-foreground">还没有备注</p>}
+        {notesQuery.data?.length === 0 ? (
+          <EmptyState
+            size="compact"
+            icon={StickyNote}
+            title="暂无备注"
+            hint="记录沟通要点，团队随时可查。"
+            className="rounded-lg border border-dashed border-border/70"
+          />
+        ) : null}
         {notesQuery.isError && (
           <p className="text-xs text-destructive">备注加载失败：{notesQuery.error.message}</p>
         )}
       </div>
-      <div className="space-y-2">
+      <div className="mt-2 space-y-2">
         <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -64,6 +73,6 @@ export function RecordNotes({ targetType, targetId }: { targetType: TargetType; 
           添加备注
         </Button>
       </div>
-    </section>
+    </RecordSection>
   );
 }

@@ -5,6 +5,7 @@ import { ListTodo } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { DatePicker } from '@/components/common/date-picker';
+import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,6 +14,7 @@ import { api, buildQuery } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { invalidateRecord, queryKeys } from '@/lib/query-keys';
 import type { TargetType, Task } from '@/lib/types';
+import { RecordSection } from './record-section';
 
 export function RecordTasks({ targetType, targetId }: { targetType: TargetType; targetId: string }) {
   const queryClient = useQueryClient();
@@ -54,8 +56,7 @@ export function RecordTasks({ targetType, targetId }: { targetType: TargetType; 
   }
 
   return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-medium">任务</h3>
+    <RecordSection title="任务" count={tasksQuery.data?.items.length}>
       <div className="space-y-1.5">
         {tasksQuery.data?.items.map((task) => (
           <div key={task.id} className="flex items-center gap-2 rounded-lg border p-2">
@@ -75,7 +76,15 @@ export function RecordTasks({ targetType, targetId }: { targetType: TargetType; 
             )}
           </div>
         ))}
-        {tasksQuery.data?.items.length === 0 && <p className="text-xs text-muted-foreground">还没有任务</p>}
+        {tasksQuery.data?.items.length === 0 ? (
+          <EmptyState
+            size="compact"
+            icon={ListTodo}
+            title="暂无任务"
+            hint="给这条记录挂个跟进任务，到期会出现在任务页。"
+            className="rounded-lg border border-dashed border-border/70"
+          />
+        ) : null}
         {tasksQuery.isError && (
           <ErrorState
             title="任务加载失败"
@@ -86,7 +95,7 @@ export function RecordTasks({ targetType, targetId }: { targetType: TargetType; 
           />
         )}
       </div>
-      <div className="flex gap-2">
+      <div className="mt-2 flex gap-2">
         <Input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -112,6 +121,6 @@ export function RecordTasks({ targetType, targetId }: { targetType: TargetType; 
           <ListTodo className="size-3.5" />
         </Button>
       </div>
-    </section>
+    </RecordSection>
   );
 }

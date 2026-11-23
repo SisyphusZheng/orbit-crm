@@ -2,6 +2,7 @@
 
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import { stageLabel } from '@/components/records/stage-label';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -48,7 +49,7 @@ export function LostReasonDialog({
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>移入「{stageName}」</DialogTitle>
+          <DialogTitle>移入「{stageLabel(stageName)}」</DialogTitle>
           <DialogDescription>
             「{opportunityName}」将被标记为输单。请选择输单原因，该原因会写入时间线并参与复盘统计。
           </DialogDescription>

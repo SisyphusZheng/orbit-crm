@@ -1,10 +1,12 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
+import { Building2, ChevronRight, Target, Users } from 'lucide-react';
+import { EmptyState } from '@/components/common/empty-state';
+import { StageChip } from '@/components/records/stage-chip';
 import { avatarColor, formatAmount, formatDate } from '@/lib/format';
 import { personName, type Company, type Opportunity, type Person, type TargetType } from '@/lib/types';
-import { StageChip } from '@/components/records/stage-chip';
 import { useRecordNavigate } from './record-links';
+import { RecordSection } from './record-section';
 import type { AnyRecord } from './record-types';
 
 /**
@@ -19,18 +21,6 @@ interface CompanyDetail extends Company {
 
 interface PersonDetail extends Person {
   opportunities?: Opportunity[];
-}
-
-/** 区块标题：与「备注/任务/邮件」同款式，关联类区块带条目数 */
-function SectionHeader({ label, count }: { label: string; count?: number }) {
-  return (
-    <h3 className="text-sm font-medium">
-      {label}
-      {count !== undefined && (
-        <span className="ml-1 font-normal text-muted-foreground-weak tabular-nums">{count}</span>
-      )}
-    </h3>
-  );
 }
 
 /** 可点击关联行：hover/焦点样式对齐表格行（cursor + bg-accent/60），点击跨记录切换 */
@@ -110,12 +100,22 @@ function CompanyRow({ company }: { company: Company }) {
 }
 
 function OpportunityList({ opportunities }: { opportunities: Opportunity[] }) {
+  if (opportunities.length === 0) {
+    return (
+      <EmptyState
+        size="compact"
+        icon={Target}
+        title="暂无商机"
+        hint="新建商机并关联到该记录后，会显示在这里。"
+        className="rounded-lg border border-dashed border-border/70"
+      />
+    );
+  }
   return (
     <div className="space-y-1.5">
       {opportunities.map((opportunity) => (
         <OpportunityRow key={opportunity.id} opportunity={opportunity} />
       ))}
-      {opportunities.length === 0 && <p className="text-xs text-muted-foreground">还没有商机</p>}
     </div>
   );
 }
@@ -138,19 +138,26 @@ export function RecordRelated({
     const people = company.people ?? [];
     return (
       <>
-        <section className="space-y-2">
-          <SectionHeader label="联系人" count={people.length} />
-          <div className="space-y-1.5">
-            {people.map((person) => (
-              <PersonRow key={person.id} person={person} />
-            ))}
-            {people.length === 0 && <p className="text-xs text-muted-foreground">还没有联系人</p>}
-          </div>
-        </section>
-        <section className="space-y-2">
-          <SectionHeader label="商机" count={(company.opportunities ?? []).length} />
+        <RecordSection title="联系人" count={people.length}>
+          {people.length > 0 ? (
+            <div className="space-y-1.5">
+              {people.map((person) => (
+                <PersonRow key={person.id} person={person} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              size="compact"
+              icon={Users}
+              title="暂无联系人"
+              hint="通过新建联系人并关联到该公司，即可在这里看到。"
+              className="rounded-lg border border-dashed border-border/70"
+            />
+          )}
+        </RecordSection>
+        <RecordSection title="商机" count={(company.opportunities ?? []).length}>
           <OpportunityList opportunities={company.opportunities ?? []} />
-        </section>
+        </RecordSection>
       </>
     );
   }
@@ -159,20 +166,24 @@ export function RecordRelated({
     const person = detail as PersonDetail;
     return (
       <>
-        <section className="space-y-2">
-          <SectionHeader label="所属公司" />
-          <div className="space-y-1.5">
-            {person.company ? (
+        <RecordSection title="所属公司">
+          {person.company ? (
+            <div className="space-y-1.5">
               <CompanyRow company={person.company} />
-            ) : (
-              <p className="text-xs text-muted-foreground">未关联公司，编辑联系人可补全</p>
-            )}
-          </div>
-        </section>
-        <section className="space-y-2">
-          <SectionHeader label="关联商机" count={(person.opportunities ?? []).length} />
+            </div>
+          ) : (
+            <EmptyState
+              size="compact"
+              icon={Building2}
+              title="暂无关联公司"
+              hint="编辑联系人可补全所属公司。"
+              className="rounded-lg border border-dashed border-border/70"
+            />
+          )}
+        </RecordSection>
+        <RecordSection title="关联商机" count={(person.opportunities ?? []).length}>
           <OpportunityList opportunities={person.opportunities ?? []} />
-        </section>
+        </RecordSection>
       </>
     );
   }

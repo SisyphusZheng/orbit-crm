@@ -85,7 +85,7 @@ export function RecordFields({
 }) {
   if (!detail) {
     return (
-      <section className="grid grid-cols-2 gap-x-6 gap-y-3">
+      <section className="grid grid-cols-2 gap-x-8 gap-y-4">
         {Array.from({ length: 6 }).map((_, index) => (
           <div key={index} className="space-y-1.5">
             <div className="h-2.5 w-12 animate-pulse rounded bg-muted" />
@@ -96,19 +96,22 @@ export function RecordFields({
     );
   }
   return (
-    <section className="grid grid-cols-2 gap-x-6 gap-y-3">
-      {fieldsOf(detail, targetType).map((field) => (
-        <div key={field.label} className="min-w-0">
-          {/* 中文标签不做 uppercase/tracking-wide（对 CJK 无效且会把字距拉散） */}
-          <div className="text-xs text-muted-foreground-weak">{field.label}</div>
-          <div
-            className="truncate text-sm"
-            title={typeof field.value === 'string' ? field.value : undefined}
-          >
-            {field.value}
+    <section className="grid grid-cols-2 gap-x-8 gap-y-4">
+      {fieldsOf(detail, targetType).map((field) => {
+        const isEmpty = field.value === '—';
+        return (
+          <div key={field.label} className="min-w-0">
+            {/* 标签弱化、值为主：中文标签不做 uppercase/tracking-wide（对 CJK 无效且会把字距拉散） */}
+            <div className="text-xs text-muted-foreground">{field.label}</div>
+            <div
+              className={`mt-0.5 truncate text-sm leading-snug ${isEmpty ? 'text-muted-foreground-weak' : 'text-foreground'}`}
+              title={typeof field.value === 'string' ? field.value : undefined}
+            >
+              {field.value}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
