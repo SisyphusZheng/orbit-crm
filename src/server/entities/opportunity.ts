@@ -1,0 +1,85 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import type { LostReason } from '../domain/lost-reasons';
+import { Company } from './company';
+import { Person } from './person';
+import { PipelineStage } from './pipeline-stage';
+
+@Entity('opportunities')
+export class Opportunity {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  /** 多租户归属：所有业务数据按工作区隔离（默认工作区为存量数据回填目标） */
+  @Index()
+  @Column({ type: 'uuid' })
+  workspaceId: string;
+
+  @Column({ type: 'text' })
+  name: string;
+
+  @Column({
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+    // pg 驱动将 numeric 返回为 string，统一转 number 供前端使用
+    transformer: { to: (v: number | null) => v, from: (v: string | null) => (v === null ? null : Number(v)) },
+  })
+  amount: number | null;
+
+  @Index()
+  @Column({ type: 'uuid' })
+  stageId: string;
+
+  @ManyToOne(() => PipelineStage, (stage) => stage.opportunities, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'stageId' })
+  stage: PipelineStage;
+
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  companyId: string | null;
+
+  @ManyToOne(() => Company, (company) => company.opportunities, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'companyId' })
+  company: Company | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  contactId: string | null;
+
+  @ManyToOne(() => Person, (person) => person.opportunities, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'contactId' })
+  contact: Person | null;
+
+  @Column({ type: 'date', nullable: true, transformer: { to: (v: string | null) => v, from: (v: string | null) => v } })
+  expectedCloseDate: string | null;
+
+  /** 进入当前阶段的时间（看板停留时长 / avgStageDays 数据源） */
+  @Column({ type: 'timestamptz', nullable: true })
+  stageEnteredAt: Date | null;
+
+  /** 进入 Won/Lost 终态的时间；回到进行中阶段时清空 */
+  @Column({ type: 'timestamptz', nullable: true })
+  closedAt: Date | null;
+
+  /** 输单原因（文本枚举 price|competitor|no_budget|no_decision|other），仅 Lost 阶段有值 */
+  @Column({ type: 'text', nullable: true })
+  lostReason: LostReason | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  customFields: Record<string, unknown> | null;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
