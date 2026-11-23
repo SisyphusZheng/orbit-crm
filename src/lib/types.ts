@@ -166,6 +166,17 @@ export interface DashboardStats {
   /** 平均成交周期：已成交（Won/Lost）商机 closedAt - createdAt 的平均天数，无数据为 0 */
   avgClosedDays: number;
   lostReasons: LostReasonStat[];
+  /* —— 行动指标（均按当前 workspace 过滤，服务端实现见 src/server/services/dashboard.service.ts）—— */
+  /** 非终态（isWon/isLost 均为 false）商机 amount 合计；amount 为 NULL 按 0 计，无数据为 0 */
+  pipelineTotalAmount: number;
+  /** 本自然月赢单数：closedAt 落在数据库 now() 所在自然月（[月初, 次月初)）且阶段 isWon 的商机数 */
+  wonThisMonthCount: number;
+  /** 本自然月赢单金额：口径同 wonThisMonthCount 的商机 amount 合计；amount 为 NULL 按 0 计，无数据为 0 */
+  wonThisMonthAmount: number;
+  /** 即将到期商机：非终态且 expectedCloseDate 落在 [今天, 今天 + 7 天]（含两端）；空值与已过期日期不计 */
+  dueSoonOpportunities: number;
+  /** 逾期任务：status='open' 且 dueAt < now()；dueAt 为空不计 */
+  overdueTasks: number;
 }
 
 export interface SearchResults {

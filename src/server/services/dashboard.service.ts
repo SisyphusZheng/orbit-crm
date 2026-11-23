@@ -38,6 +38,17 @@ export interface DashboardStats {
   avgClosedDays: number;
   /** 输单原因分布 */
   lostReasons: Array<{ reason: LostReason; count: number }>;
+  /* —— 行动指标（5 个字段全部按当前 workspace 过滤，口径如下）—— */
+  /** 非终态（阶段 isWon/isLost 均为 false）商机 amount 合计；amount 为 NULL 按 0 计，无数据为 0 */
+  pipelineTotalAmount: number;
+  /** 本自然月赢单数：closedAt 落在数据库 now() 所在自然月（[月初, 次月初)）且阶段 isWon 的商机数 */
+  wonThisMonthCount: number;
+  /** 本自然月赢单金额：口径同 wonThisMonthCount 的商机 amount 合计；amount 为 NULL 按 0 计，无数据为 0 */
+  wonThisMonthAmount: number;
+  /** 即将到期商机：非终态且 expectedCloseDate 落在 [今天, 今天 + 7 天]（含两端）；空值与已过期日期不计 */
+  dueSoonOpportunities: number;
+  /** 逾期任务：status='open' 且 dueAt < now()；dueAt 为空不计 */
+  overdueTasks: number;
 }
 
 interface WinRateRow {
@@ -52,6 +63,15 @@ interface AvgRow {
 interface LostReasonRow {
   reason: string;
   count: number;
+}
+
+/** 行动指标行：商机侧三项聚合 + 任务逾期数子查询，一次往返取全（均按 workspace 过滤） */
+interface ActionMetricsRow {
+  pipelineTotalAmount: number;
+  wonThisMonthCount: number;
+  wonThisMonthAmount: number;
+  dueSoonOpportunities: number;
+  overdueTasks: number;
 }
 
 function round1(value: number): number {
@@ -131,6 +151,35 @@ export async function getDashboardStats(
     [workspaceId],
   );
 
+  // 行动指标：商机侧三项 + 任务逾期数子查询，一次往返取全（口径见 DashboardStats 字段注释）
+  const [actionRow] = await rawQuery<ActionMetricsRow[]>(
+    db,
+    `SELECT COALESCE(
+              SUM(o.amount) FILTER (WHERE s."isWon" = false AND s."isLost" = false), 0
+            )::float AS "pipelineTotalAmount",
+            COUNT(*) FILTER (
+              WHERE s."isWon" AND o."closedAt" >= date_trunc('month', now())
+                AND o."closedAt" < date_trunc('month', now()) + interval '1 month'
+            )::int AS "wonThisMonthCount",
+            COALESCE(
+              SUM(o.amount) FILTER (
+                WHERE s."isWon" AND o."closedAt" >= date_trunc('month', now())
+                  AND o."closedAt" < date_trunc('month', now()) + interval '1 month'
+              ), 0
+            )::float AS "wonThisMonthAmount",
+            COUNT(*) FILTER (
+              WHERE s."isWon" = false AND s."isLost" = false
+                AND o."expectedCloseDate" BETWEEN CURRENT_DATE AND CURRENT_DATE + 7
+            )::int AS "dueSoonOpportunities",
+            (SELECT COUNT(*) FROM tasks t
+              WHERE t."workspaceId" = $1 AND t.status = 'open' AND t."dueAt" < now()
+            )::int AS "overdueTasks"
+       FROM opportunities o
+       JOIN pipeline_stages s ON s.id = o."stageId"
+      WHERE o."workspaceId" = $1`,
+    [workspaceId],
+  );
+
   const lostReasonRows = await rawQuery<LostReasonRow[]>(
     db,
     `SELECT o."lostReason" AS reason, COUNT(*)::int AS count
@@ -190,5 +239,11 @@ export async function getDashboardStats(
     avgStageDays: round1(avgStageRow?.avg ?? 0),
     avgClosedDays: round1(avgClosedRow?.avg ?? 0),
     lostReasons,
+    // 行动指标（口径见上方 DashboardStats 字段注释；聚合保证恒返回一行，?? 0 仅作防御）
+    pipelineTotalAmount: actionRow?.pipelineTotalAmount ?? 0,
+    wonThisMonthCount: actionRow?.wonThisMonthCount ?? 0,
+    wonThisMonthAmount: actionRow?.wonThisMonthAmount ?? 0,
+    dueSoonOpportunities: actionRow?.dueSoonOpportunities ?? 0,
+    overdueTasks: actionRow?.overdueTasks ?? 0,
   };
 }
