@@ -1,26 +1,208 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
+/*
+ * 暗色由 next-themes 在 <html> 上挂 `.dark` 类驱动（providers.tsx 的 ThemeProvider）。
+ * 因此 token 必须写在 :root（亮色）与 .dark（暗色）两处，不能再用 @media
+ * (prefers-color-scheme: dark)——media query 只跟随系统，会和 dark: 变体（依赖
+ * `.dark` 祖先类）分叉，导致「token 已换肤但 dark: 样式不生效」的半成品状态。
+ */
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ *
+ * 亮色主题
+ * 语义 token 只在这里和 .dark 里定义；组件层不允许再写死 hex / tailwind 调色板。
+ * ------------------------------------------------------------------ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 0.625rem;
+  color-scheme: light;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  /* 弱化文本：仅用于辅助说明。对白底 6.01:1，满足 WCAG AA；
+     替代过去的 text-muted-foreground/70（2.71:1）与 /60（2.30:1）。 */
+  --muted-foreground-weak: oklch(0.5 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+
+  /* 数据可视化：统一感知明度 L=0.58，仅色相区分（对白底 4.0–4.6:1，图形 ≥3:1）。
+     图表必须引用这组 token，不要再从 DB 或组件里取十六进制色值。 */
+  --chart-1: oklch(0.58 0.14 250);
+  --chart-2: oklch(0.58 0.13 160);
+  --chart-3: oklch(0.58 0.14 40);
+  --chart-4: oklch(0.58 0.15 300);
+  --chart-5: oklch(0.58 0.16 20);
+
+  /* 阶段语义色（三态）：进行中=中性蓝灰、赢单=绿、输单=红。
+     7 个管道阶段不再各配一种高饱和色，其余阶段靠位置与文字区分。
+     对白底：5.51 / 5.07 / 5.33，均可直接当文字色用。 */
+  --stage-ongoing: oklch(0.52 0.02 250);
+  --stage-won: oklch(0.52 0.13 160);
+  --stage-lost: oklch(0.55 0.19 25);
+  /* 阶段徽章的浅色底：由语义色与背景混合得到，自动跟随主题，无需再维护第二套色值。 */
+  --stage-ongoing-soft: color-mix(in oklab, var(--stage-ongoing) 14%, var(--background));
+  --stage-won-soft: color-mix(in oklab, var(--stage-won) 14%, var(--background));
+  --stage-lost-soft: color-mix(in oklab, var(--stage-lost) 14%, var(--background));
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+/* ------------------------------------------------------------------ *
+ * 暗色主题（next-themes attribute="class" → <html class="dark">）
+ * 每个 token 的明度都重新标定过；对比度实测见各注释。
+ * ------------------------------------------------------------------ */
+.dark {
+  color-scheme: dark;
+
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  /* 对卡片面 4.92:1、对背景 5.44:1，满足 AA；
+     替代过去的 /70（4.06:1）与 /60（3.31:1）。 */
+  --muted-foreground-weak: oklch(0.62 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+
+  /* 暗色图表：同样统一 L=0.72，对卡片面 6.7–7.6:1。
+     原来的 shadcn 默认值里 chart-1 只有 2.62:1，作为图形元素不达标。 */
+  --chart-1: oklch(0.72 0.14 250);
+  --chart-2: oklch(0.72 0.13 160);
+  --chart-3: oklch(0.72 0.14 40);
+  --chart-4: oklch(0.72 0.15 300);
+  --chart-5: oklch(0.72 0.16 20);
+
+  /* 暗色阶段色：对卡片面 5.3–8.2:1，可直接当文字/圆点色。 */
+  --stage-ongoing: oklch(0.7 0.02 250);
+  --stage-won: oklch(0.74 0.13 160);
+  --stage-lost: oklch(0.7 0.17 25);
+  --stage-ongoing-soft: color-mix(in oklab, var(--stage-ongoing) 18%, var(--background));
+  --stage-won-soft: color-mix(in oklab, var(--stage-won) 18%, var(--background));
+  --stage-lost-soft: color-mix(in oklab, var(--stage-lost) 18%, var(--background));
+
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted-foreground-weak: var(--muted-foreground-weak);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-stage-ongoing: var(--stage-ongoing);
+  --color-stage-won: var(--stage-won);
+  --color-stage-lost: var(--stage-lost);
+  --color-stage-ongoing-soft: var(--stage-ongoing-soft);
+  --color-stage-won-soft: var(--stage-won-soft);
+  --color-stage-lost-soft: var(--stage-lost-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-}
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /*
+   * 焦点兜底：shadcn 组件自带 focus-visible:ring，而页面里手写的 <button>/<a>/
+   * <tr> 没有。用 :where() 零特异性兜底，不会覆盖组件自己的 ring（组件带
+   * outline-none / focus-visible:ring）。
+   */
+  :where(a, button, [role="button"], [role="tab"], summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* 键盘焦点在表格行上时给整行一个可见底，配合 round 2 给 <tr> 加 tabindex。 */
+  tr:focus-visible {
+    @apply bg-muted/60;
+  }
+
+  /* 尊重系统的减少动态偏好（Radix 的进出场动画会落到 .01ms，页面不再“抖动”）。 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }

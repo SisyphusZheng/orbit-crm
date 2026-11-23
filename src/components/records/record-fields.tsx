@@ -1,0 +1,94 @@
+'use client';
+
+import { StageChip } from '@/components/records/stage-chip';
+import { formatAmount, formatDate, formatRelative } from '@/lib/format';
+import { lostReasonLabel } from '@/lib/lost-reasons';
+import { personName, type Company, type Opportunity, type Person, type TargetType } from '@/lib/types';
+import type { AnyRecord } from './record-types';
+
+interface Field {
+  label: string;
+  value: React.ReactNode;
+}
+
+/** 按实体类型生成字段网格；商机的复盘字段（输单原因/关闭时间）按有无值展示 */
+function fieldsOf(record: AnyRecord, targetType: TargetType): Field[] {
+  if (targetType === 'company') {
+    const company = record as Company;
+    return [
+      { label: '域名', value: company.domain ?? '—' },
+      { label: '行业', value: company.industry ?? '—' },
+      { label: '电话', value: company.phone ?? '—' },
+      { label: '网站', value: company.website ?? '—' },
+      { label: '地址', value: company.address ?? '—' },
+      { label: '规模', value: company.employees ? `${company.employees} 人` : '—' },
+      { label: '创建于', value: formatRelative(company.createdAt) },
+    ];
+  }
+  if (targetType === 'person') {
+    const person = record as Person;
+    return [
+      { label: '邮箱', value: person.email ?? '—' },
+      { label: '电话', value: person.phone ?? '—' },
+      { label: '职位', value: person.jobTitle ?? '—' },
+      { label: '所属公司', value: person.company?.name ?? '—' },
+      { label: '创建于', value: formatRelative(person.createdAt) },
+    ];
+  }
+  const opportunity = record as Opportunity;
+  const fields: Field[] = [
+    { label: '金额', value: formatAmount(opportunity.amount) },
+    {
+      label: '阶段',
+      value: opportunity.stage ? <StageChip stage={opportunity.stage} /> : '—',
+    },
+    { label: '公司', value: opportunity.company?.name ?? '—' },
+    { label: '主要联系人', value: opportunity.contact ? personName(opportunity.contact) : '—' },
+    { label: '预计成交', value: formatDate(opportunity.expectedCloseDate) },
+    { label: '创建于', value: formatRelative(opportunity.createdAt) },
+  ];
+  if (opportunity.lostReason) {
+    fields.push({ label: '输单原因', value: lostReasonLabel(opportunity.lostReason) });
+  }
+  if (opportunity.closedAt) {
+    fields.push({ label: '关闭于', value: formatRelative(opportunity.closedAt) });
+  }
+  return fields;
+}
+
+export function RecordFields({
+  detail,
+  targetType,
+}: {
+  detail: AnyRecord | undefined;
+  targetType: TargetType;
+}) {
+  if (!detail) {
+    return (
+      <section className="grid grid-cols-2 gap-x-6 gap-y-3">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div key={index} className="space-y-1.5">
+            <div className="h-2.5 w-12 animate-pulse rounded bg-muted" />
+            <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
+          </div>
+        ))}
+      </section>
+    );
+  }
+  return (
+    <section className="grid grid-cols-2 gap-x-6 gap-y-3">
+      {fieldsOf(detail, targetType).map((field) => (
+        <div key={field.label} className="min-w-0">
+          {/* 中文标签不做 uppercase/tracking-wide（对 CJK 无效且会把字距拉散） */}
+          <div className="text-xs text-muted-foreground-weak">{field.label}</div>
+          <div
+            className="truncate text-sm"
+            title={typeof field.value === 'string' ? field.value : undefined}
+          >
+            {field.value}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
