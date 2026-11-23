@@ -23,8 +23,8 @@
 | 工作区隔离 | 9 张业务表按 workspace 隔离（`workspaceId` + membership 校验）；请求头 `X-Workspace-Id` 指定工作区，缺省取当前用户首个 membership；跨租户访问 404 / 无成员 403；owner/admin/member 最小角色闸门（member 不可删除记录、不可建工作区）。**成员页/邀请 UI 未完成** |
 | 认证 | Supabase Auth（邮箱密码 + JWT 校验）；未配置时本地开发直通（仅非生产）。**最小多租户：认证 + workspace membership 授权**（无成员用户 403） |
 
-更多截图：[docs/screenshots](docs/screenshots)（看板、记录抽屉、命令面板、任务、登录、邮件往来、公司与联系人列表）。
-> 截图基于**虚构演示数据**；UI 迭代较快，以实际运行效果为准。
+更多截图：[docs/screenshots](docs/screenshots)（看板、记录抽屉、命令面板、任务、登录、公司与联系人列表）。
+> 截图基于**虚构演示数据**（暗色主题，2026-11）。
 
 ## 架构
 
