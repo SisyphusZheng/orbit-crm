@@ -7,7 +7,10 @@
  *   slug='empty-demo' 的空工作区（隔离验收用）；9 张业务表所有演示行写入 "workspaceId"。
  * - 幂等：所有演示行使用固定 UUID 命名空间（见 DEMO_ID_PREFIX），每次执行先删本脚本命名空间内的旧行、
  *   再按同一份时间表重建；workspaces/memberships/profiles 用固定 UUID upsert，重复执行结果一致。
- * - 干净：不含冒烟/测试/自动化验收类数据；公司集合固定为 8 家（Acme Corp 只有一条）。
+ * - 干净：不含冒烟/测试/自动化验收类数据；公司集合固定为 8 家，覆盖制造/医疗/物流/金融/能源/教育/零售/地产各一。
+ * - 内容：一套自洽的中文 B2B 故事——「智能巡检 / 设备物联 / 数据平台」解决方案商视角；Won 的 closedAt
+ *   落在本月与上月各一，Lost 原因分别为 price / competitor；进行中的预计成交日覆盖近 6 个月，
+ *   其中 2 个在未来 7 天内、1 个已逾期（closeInDays 为负值）。
  * - 有纵深：createdAt 分散在近 6 个月，商机阶段流转生成匹配的 stage_changed activities，
  *   Won/Lost 商机带 closedAt / lostReason，供仪表盘趋势、赢单率、输单原因分布使用。
  * - 复盘契约：Opportunity.closedAt / lostReason / stageEnteredAt 由后端 task-2 落地；
@@ -439,50 +442,52 @@ function moveDate(start, end, index, total) {
 // ---------------------------------------------------------------------------
 
 const COMPANIES = [
-  { name: 'Acme Corp', domain: 'acme.com', industry: '制造业', phone: '010-8588-1200', website: 'https://acme.com', address: '北京市朝阳区建国路 88 号', employees: 120, created: { months: 5, day: 6 } },
-  { name: 'Globex', domain: 'globex.io', industry: '互联网', phone: '021-6888-3400', website: 'https://globex.io', address: '上海市浦东新区世纪大道 100 号', employees: 340, created: { months: 5, day: 18 } },
-  { name: 'Initech', domain: 'initech.com', industry: '软件', phone: '010-6266-0086', website: 'https://initech.com', address: '北京市海淀区中关村大街 1 号', employees: 86, created: { months: 4, day: 9 } },
-  { name: 'Umbrella 医疗', domain: 'umbrella.health', industry: '医疗健康', phone: '020-3888-2100', website: 'https://umbrella.health', address: '广州市天河区珠江新城 8 号', employees: 2100, created: { months: 4, day: 21 } },
-  { name: 'Stark 工业集团', domain: 'stark.com.cn', industry: '新能源', phone: '0755-8666-5600', website: 'https://stark.com.cn', address: '深圳市南山区科技园 3 号', employees: 5600, created: { months: 3, day: 12 } },
-  { name: 'Hooli', domain: 'hooli.xyz', industry: '云计算', phone: '0571-8899-0950', website: 'https://hooli.xyz', address: '杭州市西湖区文三路 90 号', employees: 950, created: { months: 3, day: 26 } },
-  { name: 'Pied Piper', domain: 'piedpiper.net', industry: '数据压缩', phone: '028-8555-0024', website: 'https://piedpiper.net', address: '成都市高新区天府大道 666 号', employees: 24, created: { months: 2, day: 8 } },
-  { name: 'Wayne 企业', domain: 'wayne.ent', industry: '综合投资', phone: '010-6505-3200', website: 'https://wayne.ent', address: '北京市朝阳区国贸三期 18 层', employees: 3200, created: { months: 1, day: 15 } },
+  { name: '华翔精密制造股份有限公司', domain: 'huaxiang-mfg.com', industry: '制造业', phone: '0512-67665500', website: 'https://huaxiang-mfg.com', address: '江苏省苏州市苏州工业园区金鸡湖大道 99 号华翔大厦', employees: 2800, created: { months: 5, day: 6 } },
+  { name: '康桥医疗集团股份有限公司', domain: 'kangqiao-med.com', industry: '医疗健康', phone: '020-38338100', website: 'https://kangqiao-med.com', address: '广东省广州市天河区珠江东路 12 号康桥医疗中心 18 层', employees: 5200, created: { months: 5, day: 18 } },
+  { name: '远航供应链集团有限公司', domain: 'yuanhang-scm.com', industry: '物流仓储', phone: '021-69177700', website: 'https://yuanhang-scm.com', address: '上海市青浦区华新镇远航路 1 号智慧物流园', employees: 8600, created: { months: 4, day: 9 } },
+  { name: '恒晟基金管理有限公司', domain: 'hengsheng-fund.com', industry: '金融', phone: '021-58886600', website: 'https://hengsheng-fund.com', address: '上海市浦东新区陆家嘴环路 1000 号恒晟大厦 32 层', employees: 420, created: { months: 4, day: 21 } },
+  { name: '澜能新能源集团有限公司', domain: 'lanneng-energy.com', industry: '新能源', phone: '0519-88883300', website: 'https://lanneng-energy.com', address: '江苏省常州市武进国家高新区澜能路 6 号', employees: 3600, created: { months: 3, day: 12 } },
+  { name: '启文教育科技集团股份有限公司', domain: 'qiwen-edu.com', industry: '教育培训', phone: '010-82861900', website: 'https://qiwen-edu.com', address: '北京市海淀区中关村南大街 27 号启文大厦 8 层', employees: 1500, created: { months: 4, day: 26 } },
+  { name: '百惠连锁商业集团股份有限公司', domain: 'baihui-retail.com', industry: '零售连锁', phone: '028-85556600', website: 'https://baihui-retail.com', address: '四川省成都市高新区天府三街 199 号百惠总部大楼', employees: 9800, created: { months: 2, day: 8 } },
+  { name: '鼎云置业集团有限公司', domain: 'dingyun-property.com', industry: '房地产', phone: '0571-87872200', website: 'https://dingyun-property.com', address: '浙江省杭州市西湖区文一西路 525 号鼎云置业中心', employees: 2400, created: { months: 1, day: 15 } },
 ];
 
 const PEOPLE = [
-  { firstName: '志强', lastName: '王', jobTitle: '采购总监', email: 'wangzhiqiang@acme.com', phone: '138-0000-1111', companyIdx: 0, created: { months: 5, day: 8 } },
-  { firstName: '雅婷', lastName: '李', jobTitle: 'CFO', email: 'liyating@acme.com', phone: '138-0000-2222', companyIdx: 0, created: { months: 5, day: 9 } },
-  { firstName: '建国', lastName: '张', jobTitle: '技术 VP', email: 'zhangjianguo@globex.io', phone: '139-0000-3333', companyIdx: 1, created: { months: 5, day: 20 } },
-  { firstName: '美玲', lastName: '陈', jobTitle: '运维经理', email: 'chenmeiling@globex.io', phone: null, companyIdx: 1, created: { months: 5, day: 21 } },
-  { firstName: 'Peter', lastName: 'Gibbons', jobTitle: '工程师', email: 'peter@initech.com', phone: null, companyIdx: 2, created: { months: 4, day: 11 } },
-  { firstName: '思远', lastName: '刘', jobTitle: '副院长', email: 'liusiyuan@umbrella.health', phone: '137-0000-4444', companyIdx: 3, created: { months: 4, day: 23 } },
-  { firstName: 'Tony', lastName: 'Stark', jobTitle: 'CEO', email: 'tony@stark.com.cn', phone: '136-0000-5555', companyIdx: 4, created: { months: 3, day: 14 } },
-  { firstName: '小峰', lastName: '赵', jobTitle: '采购经理', email: 'xiaofeng@stark.com.cn', phone: null, companyIdx: 4, created: { months: 3, day: 15 } },
-  { firstName: 'Gavin', lastName: 'Belson', jobTitle: 'CEO', email: 'gavin@hooli.xyz', phone: null, companyIdx: 5, created: { months: 3, day: 28 } },
-  { firstName: 'Richard', lastName: 'Hendricks', jobTitle: '创始人', email: 'richard@piedpiper.net', phone: null, companyIdx: 6, created: { months: 2, day: 10 } },
-  { firstName: 'Bruce', lastName: 'Wayne', jobTitle: '董事长', email: 'bruce@wayne.ent', phone: '135-0000-6666', companyIdx: 7, created: { months: 1, day: 17 } },
-  { firstName: 'Lucius', lastName: 'Fox', jobTitle: '研发总监', email: 'lucius@wayne.ent', phone: null, companyIdx: 7, created: { months: 1, day: 18 } },
+  { firstName: '建明', lastName: '周', jobTitle: '信息化负责人', email: 'zhoujianming@huaxiang-mfg.com', phone: '138-0210-6631', companyIdx: 0, created: { months: 5, day: 8 } },
+  { firstName: '雪芬', lastName: '吴', jobTitle: '采购总监', email: 'wuxuefen@huaxiang-mfg.com', phone: null, companyIdx: 0, created: { months: 5, day: 9 } },
+  { firstName: '蔚然', lastName: '林', jobTitle: '副院长', email: 'linweiran@kangqiao-med.com', phone: '139-1155-2042', companyIdx: 1, created: { months: 5, day: 20 } },
+  { firstName: '海涛', lastName: '郑', jobTitle: '设备科主任', email: 'zhenghaitao@kangqiao-med.com', phone: null, companyIdx: 1, created: { months: 5, day: 21 } },
+  { firstName: '国栋', lastName: '马', jobTitle: '运营副总裁', email: 'maguodong@yuanhang-scm.com', phone: '137-6288-9013', companyIdx: 2, created: { months: 4, day: 11 } },
+  { firstName: '晓雯', lastName: '田', jobTitle: '信息部经理', email: 'tianxiaowen@yuanhang-scm.com', phone: null, companyIdx: 2, created: { months: 4, day: 12 } },
+  { firstName: '志坚', lastName: '韩', jobTitle: '信息技术总监', email: 'hanzhijian@hengsheng-fund.com', phone: '136-5500-8874', companyIdx: 3, created: { months: 4, day: 23 } },
+  { firstName: '天成', lastName: '罗', jobTitle: '电站运维部经理', email: 'luotiancheng@lanneng-energy.com', phone: '135-8800-3325', companyIdx: 4, created: { months: 3, day: 14 } },
+  { firstName: '芳', lastName: '秦', jobTitle: '采购经理', email: 'qinfang@lanneng-energy.com', phone: null, companyIdx: 4, created: { months: 3, day: 15 } },
+  { firstName: '晓东', lastName: '顾', jobTitle: '信息中心主任', email: 'guxiaodong@qiwen-edu.com', phone: '133-9100-7756', companyIdx: 5, created: { months: 4, day: 28 } },
+  { firstName: '丽娟', lastName: '姚', jobTitle: '运营总监', email: 'yaolijuan@baihui-retail.com', phone: '138-1722-4483', companyIdx: 6, created: { months: 2, day: 10 } },
+  { firstName: '志远', lastName: '高', jobTitle: '营销中心总经理', email: 'gaozhiyuan@dingyun-property.com', phone: null, companyIdx: 7, created: { months: 1, day: 17 } },
 ];
 
 /**
  * 13 个商机：阶段轨迹决定 activities 时间线；Won/Lost 带 closedAt（+ Lost 的 lostReason）。
  * created 分布在近 6 个月（每月至少 1 个），保证「近 6 个月新增商机」趋势图有 6 根柱。
- * 分布：2 Won / 2 Lost / 9 进行中，用于演示赢单率 50% 与输单原因分布（2 个原因）。
+ * 分布：9 进行中 / 2 Won（closedAt 落在本月与上月各一）/ 2 Lost（price 与 competitor 各一）。
+ * 进行中的预计成交日覆盖近 6 个月：2 个在未来 7 天内（澜能电站、百惠巡店），
+ * 1 个已逾期（恒晟投研，closeInDays 为负值），用于看板/仪表盘的逾期与临期标识。
  */
 const DEALS = [
-  { name: 'Acme 年度采购合同', amount: 480000, companyIdx: 0, contactIdx: 0, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal'], created: { months: 5, day: 12 }, enteredDaysAgo: 6, closeInDays: 45 },
-  { name: 'Acme 二期扩容', amount: 120000, companyIdx: 0, contactIdx: 1, visited: ['Lead'], created: { months: 1, day: 20 }, enteredDaysAgo: null, closeInDays: 30 },
-  { name: 'Globex 云迁移项目', amount: 860000, companyIdx: 1, contactIdx: 2, visited: ['Lead', 'Qualified'], created: { months: 4, day: 6 }, enteredDaysAgo: 21, closeInDays: 60 },
-  { name: 'Globex 监控组件采购', amount: 95000, companyIdx: 1, contactIdx: 3, visited: ['Lead', 'Qualified', 'Meeting', 'Lost'], created: { months: 3, day: 4 }, closedDaysAgo: 20, lostReason: 'competitor' },
-  { name: 'Initech 内部工具升级', amount: 168000, companyIdx: 2, contactIdx: 4, visited: ['Lead', 'Qualified', 'Proposal', 'Negotiation'], created: { months: 4, day: 15 }, enteredDaysAgo: 4, closeInDays: 20 },
-  { name: 'Umbrella 数据平台', amount: 1250000, companyIdx: 3, contactIdx: 5, visited: ['Lead', 'Qualified'], created: { months: 5, day: 3 }, enteredDaysAgo: 34, closeInDays: 75 },
-  { name: 'Stark 集团新能源合作', amount: 3200000, companyIdx: 4, contactIdx: 6, visited: ['Lead', 'Meeting', 'Proposal', 'Negotiation', 'Won'], created: { months: 4, day: 25 }, closedDaysAgo: 9 },
-  { name: 'Stark 实验室设备', amount: 430000, companyIdx: 4, contactIdx: 7, visited: ['Lead'], created: { months: 2, day: 18 }, enteredDaysAgo: null, closeInDays: 50 },
-  { name: 'Hooli 基础设施框架', amount: 2100000, companyIdx: 5, contactIdx: 8, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal', 'Negotiation', 'Won'], created: { months: 5, day: 9 }, closedDaysAgo: 34 },
-  { name: 'Pied Piper 中间件', amount: 76000, companyIdx: 6, contactIdx: 9, visited: ['Qualified', 'Meeting'], created: { months: 0, day: 2 }, enteredDaysAgo: 3, closeInDays: 40 },
-  { name: 'Wayne 年度框架协议', amount: 1800000, companyIdx: 7, contactIdx: 10, visited: ['Lead', 'Qualified', 'Meeting', 'Negotiation'], created: { months: 3, day: 20 }, enteredDaysAgo: 12, closeInDays: 25 },
-  { name: 'Wayne 研发中台', amount: 920000, companyIdx: 7, contactIdx: 11, visited: ['Lead', 'Qualified'], created: { months: 2, day: 25 }, enteredDaysAgo: 18, closeInDays: 70 },
-  { name: 'Globex 海外节点扩容', amount: 500000, companyIdx: 1, contactIdx: 2, visited: ['Lead', 'Qualified', 'Meeting', 'Negotiation', 'Lost'], created: { months: 5, day: 22 }, closedDaysAgo: 62, lostReason: 'no_budget' },
+  { name: '华翔智能巡检平台 一期', amount: 880000, companyIdx: 0, contactIdx: 0, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal', 'Negotiation', 'Won'], created: { months: 5, day: 12 }, closedDaysAgo: 9 },
+  { name: '华翔预测性维护模块 二期', amount: 420000, companyIdx: 0, contactIdx: 1, visited: ['Lead', 'Qualified'], created: { months: 0, day: 6 }, enteredDaysAgo: 3, closeInDays: 40 },
+  { name: '康桥医疗设备物联平台', amount: 2200000, companyIdx: 1, contactIdx: 2, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal'], created: { months: 5, day: 26 }, enteredDaysAgo: 12, closeInDays: 75 },
+  { name: '康桥后勤智能巡检系统', amount: 260000, companyIdx: 1, contactIdx: 3, visited: ['Lead', 'Qualified', 'Meeting'], created: { months: 1, day: 9 }, enteredDaysAgo: 5, closeInDays: 110 },
+  { name: '远航干线运输协同平台', amount: 1800000, companyIdx: 2, contactIdx: 4, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal', 'Negotiation'], created: { months: 3, day: 20 }, enteredDaysAgo: 8, closeInDays: 20 },
+  { name: '远航冷链温控监控试点', amount: 120000, companyIdx: 2, contactIdx: 5, visited: ['Lead', 'Qualified', 'Meeting', 'Lost'], created: { months: 2, day: 6 }, closedDaysAgo: 26, lostReason: 'competitor' },
+  { name: '恒晟投研数据中台', amount: 1250000, companyIdx: 3, contactIdx: 6, visited: ['Lead', 'Qualified', 'Meeting'], created: { months: 3, day: 8 }, enteredDaysAgo: 15, closeInDays: -12 },
+  { name: '恒晟风控预警驾驶舱', amount: 350000, companyIdx: 3, contactIdx: 6, visited: ['Lead'], created: { months: 0, day: 16 }, enteredDaysAgo: null, closeInDays: 150 },
+  { name: '澜能电站群远程运维平台', amount: 5000000, companyIdx: 4, contactIdx: 7, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal', 'Negotiation'], created: { months: 3, day: 28 }, enteredDaysAgo: 4, closeInDays: 6 },
+  { name: '澜能无人机智能巡检', amount: 300000, companyIdx: 4, contactIdx: 8, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal', 'Lost'], created: { months: 2, day: 10 }, closedDaysAgo: 48, lostReason: 'price' },
+  { name: '启文校园能耗与设施巡检平台', amount: 600000, companyIdx: 5, contactIdx: 9, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal', 'Won'], created: { months: 4, day: 30 }, closedDaysAgo: 34 },
+  { name: '百惠连锁门店智能巡店系统', amount: 1500000, companyIdx: 6, contactIdx: 10, visited: ['Lead', 'Qualified', 'Meeting', 'Proposal'], created: { months: 2, day: 14 }, enteredDaysAgo: 6, closeInDays: 3 },
+  { name: '鼎云智慧社区巡检平台', amount: 950000, companyIdx: 7, contactIdx: 11, visited: ['Lead', 'Qualified'], created: { months: 1, day: 18 }, enteredDaysAgo: 9, closeInDays: 55 },
 ];
 
 /** 输单原因枚举（与 src/server/domain/lost-reasons.ts 保持一致：price|competitor|no_budget|no_decision|other） */
@@ -496,73 +501,101 @@ const LOST_REASON_LABELS = {
 };
 
 const NOTES = [
-  { companyIdx: 0, body: '初次拜访印象良好：采购流程约一个季度，关键决策人是王总监，CFO 李雅婷参与预算审批。', daysAgo: 45 },
-  { companyIdx: 0, body: '对方要求提供等保三级资质证明，已提交给售前团队，预计本周反馈。', daysAgo: 18 },
-  { companyIdx: 1, body: '技术 VP 张建国关注迁移窗口与数据一致性，建议下次评审带上架构师。', daysAgo: 32 },
-  { companyIdx: 3, body: '副院长刘思远提出数据平台需通过院内合规评审，周期约 6 周，需提前准备材料。', daysAgo: 27 },
-  { dealIdx: 10, body: '客户确认预算 180 万，价格条款仍在谈；主要竞品为两家头部厂商，需突出交付周期优势。', daysAgo: 12 },
-  { personIdx: 0, body: '王总监偏好邮件沟通，重要节点需同步 CFO 一起确认。', daysAgo: 12 },
+  { companyIdx: 0, body: '产线巡检现状摸底：3 个厂区约 240 台关键设备仍靠纸质点检表，漏检率 8% 左右；周建明希望先在 1 号厂区试点，验证后全面铺开。', daysAgo: 150 },
+  { dealIdx: 0, body: 'POC 结论：两周试点漏检率从 8% 降到 1.2%，数据回传稳定；周总认可按 88 万框架价推进签约，二期预测性维护模块列入明年预算盘子。', daysAgo: 16 },
+  { companyIdx: 1, body: '院内合规评审材料已提交（设备科郑海涛牵头），周期约 6 周；需补充等保三级资质与「数据不出院」部署方案说明。', daysAgo: 27 },
+  { personIdx: 4, body: '马总习惯周五下午看进度简报，重大节点（报价、合同）需要拉上财务总监一起确认。', daysAgo: 12 },
+  { dealIdx: 6, body: '韩总监反馈：投委会评审延期两周，平台选型复评顺延，预计成交日已过；需重新对齐时间表并更新管道预测。', daysAgo: 8 },
+  { dealIdx: 8, body: '客户要求签约后一个月内完成 3 个示范电站接入；合同争议集中在 SLA 赔付上限，罗经理已把法务修改意见同步过来，等我们回签。', daysAgo: 5 },
+  { dealIdx: 5, body: '复盘：POC 温控精度达标，但原系统集成商与现有 TMS 的改造成本更低，客户最终未更换供应商；待干线协同平台上线后，再以冷链二期切入。', daysAgo: 24 },
 ];
 
 const TASKS = [
-  { title: '发送 Acme 报价单 V2', companyIdx: 0, dueAt: daysAgo(1), createdAt: daysAgo(6) },
-  { title: '整理行业案例集', standalone: true, dueAt: daysFromNow(2), createdAt: daysAgo(10) },
-  { title: '回访 Globex 张建国（确认迁移窗口）', personIdx: 2, dueAt: daysFromNow(0), createdAt: daysAgo(4) },
-  { title: '准备 Stark 新能源方案评审材料', companyIdx: 4, dueAt: daysFromNow(5), createdAt: daysAgo(3) },
-  { title: '更新 Q4 管道预测', standalone: true, dueAt: daysFromNow(10), createdAt: daysAgo(2) },
+  { title: '发送华翔二期方案与报价单', companyIdx: 0, dueAt: daysAgo(1), createdAt: daysAgo(4) },
+  { title: '整理制造业巡检标杆案例集', standalone: true, dueAt: daysFromNow(2), createdAt: daysAgo(10) },
+  { title: '回访澜能罗天成（确认 SLA 赔付条款）', personIdx: 7, dueAt: daysFromNow(1), createdAt: daysAgo(4) },
+  { title: '准备康桥院内评审答辩材料', companyIdx: 1, dueAt: daysFromNow(5), createdAt: daysAgo(3) },
+  { title: '更新本季管道预测与回款计划', standalone: true, dueAt: daysFromNow(10), createdAt: daysAgo(2) },
   {
-    title: '提交 Umbrella 数据平台技术方案',
-    dealIdx: 5,
+    title: '提交恒晟投研数据中台技术方案',
+    dealIdx: 6,
     dueAt: daysAgo(10),
     createdAt: daysAgo(14),
     status: 'done',
-    completedAt: daysAgo(9),
+    completedAt: daysAgo(11),
   },
 ];
 
 const FAVORITES = [
   { companyIdx: 0, createdAt: daysAgo(2) },
-  { personIdx: 0, createdAt: daysAgo(7) },
-  { dealIdx: 6, createdAt: daysAgo(12) },
+  { personIdx: 7, createdAt: daysAgo(7) },
+  { dealIdx: 8, createdAt: daysAgo(12) },
 ];
 
-/** 邮件线程：Acme 王志强的「报价单」往返 + 公司层一封方案说明（本地无 RESEND key 时这些是历史模拟发送记录） */
+/** 邮件线程：华翔一期启动对接（周建明往返 + 公司层开票信息）、康桥报价单 V2 往返 + 公司层评审材料（本地无 RESEND key 时这些是历史模拟发送记录） */
 const EMAILS = [
   {
     direction: 'out',
     personIdx: 0,
-    subject: 'Acme 年度采购合同报价单 V2',
-    body: '王总您好，附件是更新后的报价单 V2，含三年服务与实施排期，请查收。如有条款需要调整，随时沟通。',
+    subject: '华翔智能巡检平台 一期：启动会与实施排期',
+    body: '周总您好，一期合同已用印回传，实施排期表见附件：下月中旬前完成 1 号厂区 3 条试点产线部署并接入现有 MES。请确认启动会时间，我们提前安排驻场工程师。',
     status: 'delivered',
     createdAt: daysAgo(6, 11),
-    providerMessageId: 'demo-out-acme-quote-v2',
+    providerMessageId: 'demo-out-huaxiang-phase1-kickoff',
   },
   {
     direction: 'in',
     personIdx: 0,
-    subject: 'Re: Acme 年度采购合同报价单 V2',
-    body: '报价已收到，整体在预算范围内。CFO 需要再看一下付款节点，本周内给答复。',
+    subject: 'Re: 华翔智能巡检平台 一期：启动会与实施排期',
+    body: '收到，辛苦了。启动会定在下周三上午十点，产线负责人和信息部都会参加。二期预测性维护的需求清单，我们本周整理给您。',
     status: 'received',
     createdAt: daysAgo(5, 15),
-    providerMessageId: '<demo-in-acme-quote-v2@acme.com>',
+    providerMessageId: '<demo-in-huaxiang-phase1@huaxiang-mfg.com>',
   },
   {
     direction: 'out',
     personIdx: 0,
-    subject: 'Re: Acme 年度采购合同报价单 V2',
-    body: '好的，付款节点可调整为 3:4:3，我把调整版今天发您。',
+    subject: 'Re: 华翔智能巡检平台 一期：启动会与实施排期',
+    body: '好的。二期的初步方案和预算区间我这边先准备好，启动会后和您对齐细节，需求清单到时候一起过。',
     status: 'sent',
     createdAt: daysAgo(4, 10),
-    providerMessageId: 'demo-out-acme-quote-v2-reply',
+    providerMessageId: 'demo-out-huaxiang-phase1-reply',
   },
   {
     direction: 'out',
     companyIdx: 0,
-    subject: 'Acme 二期扩容方案说明',
-    body: '附上二期扩容的容量评估与实施计划，供内部评审参考。',
+    subject: '华翔一期首付款开票信息（3:4:3 付款节点）',
+    body: '贵司财务同事您好，附件是一期首付款开票信息与付款节点表（签约后 3 成、上线验收 4 成、终验后 3 成），请核对后回传确认，我们同步安排开票。',
     status: 'delivered',
-    createdAt: daysAgo(21, 14),
-    providerMessageId: 'demo-out-acme-phase2',
+    createdAt: daysAgo(3, 14),
+    providerMessageId: 'demo-out-huaxiang-phase1-invoice',
+  },
+  {
+    direction: 'out',
+    personIdx: 2,
+    subject: '康桥医疗设备物联平台 报价单 V2',
+    body: '林院长您好，附件是按「数据不出院」部署方案调整后的报价单 V2：本地化部署替代原私有云方案，总价维持 220 万不变，等保三级测评费用已包含。院内评审预计安排在下月初，材料我提前准备，届时现场支持。',
+    status: 'delivered',
+    createdAt: daysAgo(12, 16),
+    providerMessageId: 'demo-out-kangqiao-quote-v2',
+  },
+  {
+    direction: 'in',
+    personIdx: 2,
+    subject: 'Re: 康桥医疗设备物联平台 报价单 V2',
+    body: '报价单已转设备科和财务传阅，「数据不出院」方案合规上没有异议。希望把分期付款节点和验收标准写进合同附件，评审会上一起过一遍。',
+    status: 'received',
+    createdAt: daysAgo(10, 9),
+    providerMessageId: '<demo-in-kangqiao-quote-v2@kangqiao-med.com>',
+  },
+  {
+    direction: 'out',
+    companyIdx: 1,
+    subject: '康桥医疗设备物联平台：院内评审议程与材料清单',
+    body: '康桥医疗设备科同事您好，附件是院内评审的议程草案与技术材料清单（含等保三级资质、「数据不出院」部署说明、报价单 V2）；如需演示环境账号或现场支持安排，请提前告知。',
+    status: 'delivered',
+    createdAt: daysAgo(9, 15),
+    providerMessageId: 'demo-out-kangqiao-review-pack',
   },
 ];
 
@@ -854,11 +887,13 @@ export function buildPlan({ stages, columnTypes, workspaceIds }) {
       actorId: DEV_USER_ID,
       createdAt: email.createdAt,
     });
+    const inFromName = person ? `${person.lastName}${person.firstName}` : (company?.name ?? '客户方');
+    const inFromAddr = person?.email ?? `info@${company?.domain ?? 'orbit-demo.cn'}`;
     return {
       id,
       workspaceId: defaultWorkspaceId,
       direction: email.direction,
-      fromAddr: email.direction === 'out' ? 'onboarding@resend.dev' : `王志强 <${person.email}>`,
+      fromAddr: email.direction === 'out' ? 'onboarding@resend.dev' : `${inFromName} <${inFromAddr}>`,
       toAddr: email.direction === 'out' ? outTo : 'onboarding@resend.dev',
       subject: email.subject,
       body: email.body,
