@@ -16,6 +16,7 @@ import { formatAmount } from '@/lib/format';
 import { lostReasonLabel } from '@/lib/lost-reasons';
 import { queryKeys } from '@/lib/query-keys';
 import type { DashboardStats, StageDistribution } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 // recharts 不在首屏关键路径：图表按需加载，避免 /dashboard 首载多打包 400KB+
 const DashboardCharts = dynamic(() => import('./charts').then((mod) => mod.DashboardCharts), {
@@ -137,6 +138,47 @@ export default function DashboardPage() {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="业务行动摘要">
+        <button
+          type="button"
+          onClick={() => router.push('/deals')}
+          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
+        >
+          <span className="text-sm text-muted-foreground">管道总额</span>
+          <span className="text-base font-semibold tabular-nums">{formatAmount(stats.pipelineTotalAmount)}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => router.push('/deals')}
+          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
+        >
+          <span className="text-sm text-muted-foreground">本月成交</span>
+          <span className="text-base font-semibold tabular-nums">
+            {stats.wonThisMonthCount} 单 · {formatAmount(stats.wonThisMonthAmount)}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => router.push('/deals')}
+          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
+        >
+          <span className="text-sm text-muted-foreground">7 天内到期</span>
+          <span className={cn('text-base font-semibold tabular-nums', stats.dueSoonOpportunities > 0 && 'text-amber-500')}>
+            {stats.dueSoonOpportunities} 个商机
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => router.push('/tasks')}
+          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
+        >
+          <span className="text-sm text-muted-foreground">逾期任务</span>
+          <span className={cn('text-base font-semibold tabular-nums', stats.overdueTasks > 0 && 'text-red-500')}>
+            {stats.overdueTasks} 个
+          </span>
+        </button>
       </div>
 
       <DashboardCharts pipeline={pipeline} monthly={monthly} stageDistribution={stageDistribution} />
