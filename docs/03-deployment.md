@@ -5,6 +5,22 @@
 > 兼容性：`@opennextjs/cloudflare@1.20.18` 的 peer 要求 `next >=16.4.5`，本项目 16.4.6（以 package.json / lockfile 为准）
 > 状态说明：本文描述**目标部署形态与已验证的部分**；未在仓库内留下可复现脚本的步骤（如 workerd 冒烟）不作为"已验证"结论。
 
+## Orbit 公网实例
+
+[打开登录页](https://orbit-crm.freemanzheng.workers.dev/login)。当前实例使用东京区域的独立 Supabase 项目。目标账号中的 Hyperdrive 连接专用数据库角色，关闭 SQL 结果缓存。Worker 通过 publishable key 核验用户令牌。客户端角色对 CRM 的 public schema 没有使用权限，13 项应用迁移已登记。
+
+2026-12-03 用公网 Chrome 验证邮箱密码表单、静态资源和主题初始化，health、ready 均返回 200，匿名访问 me、companies 均返回 401。首位工作区拥有者待指定，届时继续验证成功登录、会话续期、退出及业务读写。
+
+维护此实例时，在仓库根目录执行以下命令。配置文件只含公开的客户端参数、账号与绑定标识；数据库密码由 Hyperdrive 保存。新建自己的实例请使用后面的通用部署步骤。
+
+```sh
+export NEXT_PUBLIC_SUPABASE_URL="$(node -p "require('./wrangler.production.json').vars.NEXT_PUBLIC_SUPABASE_URL")"
+export NEXT_PUBLIC_SUPABASE_ANON_KEY="$(node -p "require('./wrangler.production.json').vars.NEXT_PUBLIC_SUPABASE_ANON_KEY")"
+export NEXT_PUBLIC_ALLOW_SIGNUP=false
+pnpm exec opennextjs-cloudflare build
+pnpm exec wrangler deploy --config wrangler.production.json
+```
+
 ## 目标架构
 
 ```

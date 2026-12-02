@@ -2,7 +2,7 @@
 
 可二开的 B2B 全栈 Starter，以销售客户旅程为示例，覆盖线索认领与转化、商机推进、合同签署、实施交接、客户验收、价值回访及续约扩容。项目参考 [Twenty CRM](https://github.com/twentyhq/twenty) 的交互范式，使用 Next.js、React、Hono、TypeORM 与 PostgreSQL 独立实现。
 
-[客户旅程浏览器实录（73 秒，001–010 本地快照）](docs/demo/orbit-customer-journey.mp4) · [基础商机流程视频（旧版，67 秒）](docs/demo/orbit-crm-demo.mp4) · [简历与面试材料](docs/05-portfolio.md) · [界面截图](docs/screenshots) · [架构说明](docs/02-architecture.md) · [Starter 扩展示例](docs/06-starter-extension.md)
+[公网登录](https://orbit-crm.freemanzheng.workers.dev/login) · [客户旅程浏览器实录（73 秒，001–010 本地快照）](docs/demo/orbit-customer-journey.mp4) · [基础商机流程视频（旧版，67 秒）](docs/demo/orbit-crm-demo.mp4) · [简历与面试材料](docs/05-portfolio.md) · [界面截图](docs/screenshots) · [架构说明](docs/02-architecture.md) · [Starter 扩展示例](docs/06-starter-extension.md)
 
 ![Orbit CRM 仪表盘，使用虚构演示数据](docs/screenshots/01-dashboard.png)
 
