@@ -23,7 +23,7 @@ Supabase PostgreSQL（Direct connection，端口 5432）
 
 ## 前置条件
 
-1. **Supabase 项目**：Project URL / anon key / service role key / 数据库密码
+1. **专用 Supabase 项目**：Project URL、publishable key、数据库密码
 2. **Cloudflare 账号**：`wrangler login`
 3. 本项目依赖已装：`@opennextjs/cloudflare`、`wrangler`
 
@@ -35,14 +35,17 @@ Supabase PostgreSQL（Direct connection，端口 5432）
 必须在 `opennextjs-cloudflare build` / `next build` 的**构建环境**里注入：
 
 ```bash
-export NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
-export NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
-pnpm deploy:cf
+export NEXT_PUBLIC_SUPABASE_URL='https://<ref>.supabase.co'
+export NEXT_PUBLIC_SUPABASE_ANON_KEY='sb_publishable_...'
 ```
 
-> 只写进 `wrangler.jsonc` 的 `vars` 或运行时 secret 对已经打包的前端无效。服务端敏感值（service role key、Resend key 等）才走 `wrangler secret put`。
+保留 `NEXT_PUBLIC_SUPABASE_ANON_KEY` 这个构建变量名，填项目的 publishable key，也兼容原有的 anon key。构建完成后，运行时变量只会影响服务端。 [Supabase API 密钥](https://supabase.com/docs/guides/getting-started/api-keys)
 
 ### 1. 生产数据库 schema（硬前置）
+
+在专用 Supabase 项目建表之前，打开 Dashboard 的 **Data API** 集成页面，关闭 **Enable Data API**。Orbit 通过 Hono、TypeORM 和 Hyperdrive 以 PostgreSQL 连接读写 CRM 表，Supabase Auth 通过独立的认证接口处理登录和会话。CRM 表的工作区权限由 Orbit API 执行，迁移没有为 Supabase Data API 配置对应的 RLS 策略。关闭 Data API 后继续使用 Supabase Auth 和 PostgreSQL 连接。 [关闭 Data API](https://supabase.com/docs/guides/api/securing-your-api#disable-the-data-api) · [Supabase Auth 架构](https://supabase.com/docs/guides/auth/architecture)
+
+若共用项目必须保留 Data API，仅公开独立的 API schema，将包含 CRM 表的 `public` 移出公开 schema。清理 `anon`、`authenticated`、`service_role` 和 `PUBLIC` 对 CRM 对象的有效授权，并调整迁移角色的默认授权，保留 Orbit 的 SQL 连接账号所需权限。检查可公开访问的视图和 RPC，确保它们也无法读写 CRM 数据。发布前分别验证 REST 与 GraphQL 的访问边界。 [Supabase API 权限指南](https://supabase.com/docs/guides/api/securing-your-api) · [GraphQL 权限](https://supabase.com/docs/guides/graphql/security)
 
 Workers 上 `synchronize` 永远为 false，业务表必须由迁移创建：
 
@@ -57,8 +60,8 @@ DATABASE_URL="<目标库连接串>" pnpm db:migrate
 - **工作区初始化**：`002` 创建 `slug='default'` 的默认工作区并把全部存量数据回填；开发直通用户（`00000000-0000-0000-0000-000000000000`）成为 owner。新工作区通过 `POST /api/workspaces` 创建，自动种 7 个默认管道阶段。
 - **无成员用户 403**：认证成功但没有 `memberships` 记录的用户访问任何业务端点返回 403（注册默认关闭，需先建 membership）；`X-Workspace-Id` 指向非本人工作区同样 403。
 - 迁移文件由本地库 `pg_dump --schema-only --no-owner --no-privileges` 生成，纳入仓库，禁止手改生产库。
-- 本地开发同样禁用 `synchronize`，启动前运行迁移；迁移执行记录在 `public.schema_migrations`，对于无迁移记录的旧库，先备份并逐文件核对 schema；例如只确认到 003 时，运行 `node scripts/db-migrate.mjs --baseline-through=003_workspace_relationships.sql` 登记到 003，再运行 `pnpm db:migrate` 执行 004。不要登记未经核对的迁移。
-- 部署前自检：`psql "<连接串>" -c "\dt"` 应看到 14 张表：companies/people/opportunities/pipeline_stages/notes/tasks/activities/favorites/emails（9 张业务表）+ `contracts` + `workspaces` / `memberships` / `profiles` + `schema_migrations`。
+- 本地开发同样禁用 `synchronize`，启动前运行迁移；迁移执行记录在 `public.schema_migrations`，对于无迁移记录的旧库，先备份并逐文件核对 schema；例如只确认到 003 时，运行 `node scripts/db-migrate.mjs --baseline-through=003_workspace_relationships.sql` 登记到 003，再运行 `pnpm db:migrate` 执行其余迁移。不要登记未经核对的迁移。
+- 部署前用 `psql "<连接串>" -c "\dt public.*"` 核对 Orbit 表。执行 001 至 013 后，Orbit 在 `public` 中创建 26 张表，加上 `schema_migrations` 共 27 张。Supabase 自己管理的 schema 和项目内其他对象另计。
 
 ### 2. 取 Supabase 直连字符串
 
@@ -85,9 +88,10 @@ wrangler hyperdrive create orbit-pg \
 ### 4. 配置运行时 secrets / vars
 
 ```bash
-# 服务端敏感值（secret）
+# Supabase Auth 运行时配置
 wrangler secret put SUPABASE_URL                  # 服务端运行时读取（项目 URL）
-wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+wrangler secret put SUPABASE_PUBLISHABLE_KEY      # 同一项目的 publishable key
+# 其他服务端配置
 wrangler secret put ALLOW_SIGNUP                  # 可选，默认 false（注册关闭）
 wrangler secret put RESEND_API_KEY          # 可选
 wrangler secret put RESEND_WEBHOOK_SECRET   # 可选
@@ -97,6 +101,8 @@ wrangler secret put INBOUND_WORKSPACE_ROUTES # 启用入站时填写小写收件
 # 公开变量（运行时可用的服务端副本；前端仍需构建期注入，见步骤 0）
 #   wrangler.jsonc → vars.NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY
 ```
+
+服务端使用 `auth.getUser(token)` 核验用户 JWT。已有部署可以继续使用仅供服务端的 `SUPABASE_SERVICE_ROLE_KEY`，两项都设置时优先使用 `SUPABASE_PUBLISHABLE_KEY`。 [Supabase 服务端认证客户端示例](https://supabase.com/docs/reference/javascript/auth)
 
 > 生产 Worker 使用 Supabase Auth，保持 `APP_ENV` 未配置或为 `production`，`ALLOW_DEV_BYPASS` 未配置。
 > 本地 workerd 预览通过 `.dev.vars` 的 `APP_ENV=development` 使用固定开发用户。
@@ -126,14 +132,12 @@ COMMIT;
 
 ### 5. 构建与发布
 
+先构建候选并检查 Wrangler 输出的 `Total Upload`。Workers Free 和 Paid 的未压缩 bundle 上限均为 64 MiB，`gzip` 数值只供参考。 [Cloudflare Worker 体积限制](https://developers.cloudflare.com/workers/platform/limits/#worker-size)
+
 ```bash
+pnpm exec opennextjs-cloudflare build
+pnpm exec wrangler deploy --dry-run
 pnpm deploy:cf      # = opennextjs-cloudflare build && deploy
-```
-
-发布前建议先看体积（免费档限额见风险表）：
-
-```bash
-npx wrangler deploy --dry-run
 ```
 
 ### 6. 本地预览 Worker
@@ -160,6 +164,7 @@ curl -s https://<worker-domain>/api/ready     # → {"ok":true}（数据库 SELE
 - [ ] `GET /api/health` 返回 `{"ok":true}`
 - [ ] `GET /api/ready` 返回 `{"ok":true}`（数据库可达）
 - [ ] 目标库已按顺序执行所有迁移，再跑一次没有待执行项
+- [ ] 使用公开项目密钥和普通登录身份检查 Supabase REST、GraphQL，确认两者均无法直接读写 CRM 表；Orbit 登录和应用 API 验收通过
 - [ ] `GET /api/workspaces` 返回当前用户可访问工作区与角色（owner/admin/member）
 - [ ] 无 membership 用户访问业务端点 → 403；`X-Workspace-Id` 指向非本人工作区 → 403
 - [ ] 本地 `pnpm verify:tenancy`（需 dev server）全 PASS：A 有数据 / B 为空 / 跨租户 404 / 角色闸门
@@ -176,8 +181,8 @@ curl -s https://<worker-domain>/api/ready     # → {"ok":true}（数据库 SELE
 | OpenNext 对 Next 16 的支持 | ✅ 依赖层面成立 | peerDeps `>=16.4.5`，本项目 16.4.6 |
 | pg 驱动在 Workers 可用 | ✅ 官方支持 | Cloudflare 官方文档含 node-postgres + Hyperdrive 指南（nodejs_compat） |
 | TypeORM 在 workerd 可用 | 本地已验证 | workerd 通过本地 Hyperdrive 绑定连接临时 PostgreSQL，已验证健康、就绪、仪表盘和入站 webhook。云端绑定和账号仍待验收 |
-| Worker 上传体积 | 已测量 | 2026-11-24 本地 `wrangler deploy --dry-run` 输出 9,252.77 KiB，gzip 1,916.82 KiB。发布前按实际构建重新测量 |
-| 免费档限额 | ⏳ 待实测 | Hyperdrive/Workers 免费档可用性以账号与体积实测为准 |
+| Worker 上传体积 | 官方上限已核对，当前候选待测 | Free/Paid 均为 64 MiB，以未压缩的 `Total Upload` 为准。2026-11-24 本地 dry-run 记录为 9,252.77 KiB，发布前重测 |
+| 免费档运行能力 | ⏳ 待实测 | 使用实际账号验证 Hyperdrive 连接和 Workers 运行限额 |
 | `wrangler` 自带 workerd | ✅ 已收敛 | 不再使用 `file:/tmp/*.tgz` 本机路径依赖，workerd 由 wrangler 依赖提供（lockfile 可复现） |
 | `pnpm run` 前需 install | ⚠️ 注意 | 若 `node_modules` 与 lockfile 不同步，`pnpm lint/build` 会先触发一次自动安装（可能联网下载约 40MB 的 workerd 平台包）；先跑一次 `pnpm install` 可避免卡住 |
 
@@ -195,5 +200,5 @@ curl -s https://<worker-domain>/api/ready     # → {"ok":true}（数据库 SELE
 
 - Workers 上无法用本地文件系统/长驻定时器 → 后台任务（如未来加邮件轮询）应改用 **Cloudflare Queues/Cron Triggers**。
 - `synchronize` 在所有环境被禁用 → schema 演进必须走 `src/server/db/migrations/*.sql` + `pnpm db:migrate`。
-- 工作区权限由成员关系和应用查询控制，复合外键约束关键记录的关联归属。RLS、成员管理和记录级权限仍未实现（见 docs/02 §3/§4）。
+- 工作区权限由成员关系和 Orbit API 查询控制，复合外键约束关键记录的关联归属。按步骤 1 限制 Supabase Data API 的直接访问。
 - 迁移必须按编号顺序执行；生产库禁止手工改表，schema 变更一律新增迁移文件。

@@ -1,7 +1,7 @@
+import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiEnv } from '../api/context';
 
-// 这些用例只读取环境变量，不创建 Supabase 客户端或访问 Profile 实体。
-vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn() }));
 vi.mock('../entities/profile', () => ({ Profile: class Profile {} }));
 
 /**
@@ -18,6 +18,7 @@ beforeEach(() => {
   vi.stubEnv('APP_ENV', '');
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('SUPABASE_URL', '');
+  vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
   vi.stubEnv('ALLOW_DEV_BYPASS', '');
   vi.stubEnv('ALLOW_SIGNUP', '');
@@ -26,17 +27,26 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('认证配置开关', () => {
-  it('isAuthConfigured 需要 URL + service key 同时存在', async () => {
+  it('isAuthConfigured 需要运行时 URL 和一种运行时密钥', async () => {
     const auth = await loadAuth();
+    expect(auth.isAuthConfigured()).toBe(false);
+
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://frontend.example.test');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'frontend-key');
     expect(auth.isAuthConfigured()).toBe(false);
 
     vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
     expect(auth.isAuthConfigured()).toBe(false);
 
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_fixture');
+    expect(auth.isAuthConfigured()).toBe(true);
+
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-key');
     expect(auth.isAuthConfigured()).toBe(true);
   });
@@ -72,7 +82,7 @@ describe('assertRuntimeConfigOrThrow（生产 fail-fast）', () => {
     expect(() => auth.assertRuntimeConfigOrThrow()).toThrow(AppError);
     expect(() => auth.assertRuntimeConfigOrThrow()).toThrow(expect.objectContaining({
       status: 503,
-      message: expect.stringContaining('缺少 SUPABASE_URL'),
+      message: expect.stringMatching(/缺少 SUPABASE_URL.*SUPABASE_PUBLISHABLE_KEY.*SUPABASE_SERVICE_ROLE_KEY/),
     }));
   });
 
@@ -85,10 +95,10 @@ describe('assertRuntimeConfigOrThrow（生产 fail-fast）', () => {
     expect(() => auth.assertRuntimeConfigOrThrow()).toThrow(/ALLOW_DEV_BYPASS/);
   });
 
-  it('生产配置齐全 → 放行', async () => {
+  it.each(['SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY'])('生产配置齐全（%s）→ 放行', async (key) => {
     vi.stubEnv('APP_ENV', 'production');
     vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-key');
+    vi.stubEnv(key, 'runtime-key');
     const auth = await loadAuth();
     expect(() => auth.assertRuntimeConfigOrThrow()).not.toThrow();
   });
@@ -100,5 +110,41 @@ describe('assertRuntimeConfigOrThrow（生产 fail-fast）', () => {
     const firstCalls = vi.mocked(console.error).mock.calls.length;
     expect(() => auth.assertRuntimeConfigOrThrow()).toThrow();
     expect(vi.mocked(console.error).mock.calls.length).toBe(firstCalls);
+  });
+});
+
+describe('Supabase Auth 请求', () => {
+  it.each([
+    { publishable: 'sb_publishable_fixture', legacy: '', expected: 'sb_publishable_fixture' },
+    { publishable: 'sb_publishable_fixture', legacy: 'legacy-fixture', expected: 'sb_publishable_fixture' },
+    { publishable: '', legacy: 'legacy-fixture', expected: 'legacy-fixture' },
+  ])('用运行时密钥 $expected 调用 Auth，保留用户的 Bearer token', async ({ publishable, legacy, expected }) => {
+    const url = 'https://auth.example.test';
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('SUPABASE_URL', url);
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', publishable);
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', legacy);
+    const profile = { id: 'fb57aa5f-6ec5-46ce-827c-27a66019a3c4', email: 'demo@example.test' };
+    const authFetch = vi.fn<typeof fetch>(async () => Response.json(profile));
+    vi.stubGlobal('fetch', authFetch);
+
+    const auth = await loadAuth();
+    const db = {
+      getRepository: () => ({ findOneBy: async () => profile }),
+    } as unknown as ApiEnv['Variables']['db'];
+    const app = new Hono<ApiEnv>()
+      .use('*', async (c, next) => { c.set('db', db); await next(); })
+      .use('*', auth.authMiddleware)
+      .get('/', (c) => c.json(c.var.profile));
+
+    const response = await app.request('/', { headers: { Authorization: 'Bearer user-token-fixture' } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(profile);
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    const [input, init] = authFetch.mock.calls[0];
+    const request = new Request(input, init);
+    expect(request.url).toBe(`${url}/auth/v1/user`);
+    expect(request.headers.get('apikey')).toBe(expected);
+    expect(request.headers.get('authorization')).toBe('Bearer user-token-fixture');
   });
 });

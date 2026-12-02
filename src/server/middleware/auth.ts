@@ -11,7 +11,8 @@ import type { ApiEnv } from '../api/context';
 
 /**
  * 认证策略：
- * - 服务端只读运行时 env：`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`，不依赖 `NEXT_PUBLIC_*`
+ * - 服务端从运行时读取 `SUPABASE_URL` 和认证密钥，优先使用 `SUPABASE_PUBLISHABLE_KEY`，
+ *   兼容 `SUPABASE_SERVICE_ROLE_KEY`。服务端不依赖 `NEXT_PUBLIC_*`
  *   （NEXT_PUBLIC_* 会在构建期内联进 bundle，运行时设置（如 wrangler vars）对已构建产物不生效）。
  * - 部署环境 fail-fast：非本地环境缺少认证配置、或设置 `ALLOW_DEV_BYPASS=true`，任何 API 请求在
  *   进入业务链路前直接 503（`assertRuntimeConfigOrThrow`）。
@@ -21,8 +22,14 @@ import type { ApiEnv } from '../api/context';
  *   注意 OpenNext 在 workerd 中会把 NODE_ENV 覆盖成 production，所以本地 preview 必须显式 APP_ENV=development。
  */
 
+const MISSING_AUTH_CONFIG = '缺少 SUPABASE_URL 或认证密钥（SUPABASE_PUBLISHABLE_KEY / SUPABASE_SERVICE_ROLE_KEY）';
+
+function runtimeAuthKey(): string | undefined {
+  return runtimeEnv('SUPABASE_PUBLISHABLE_KEY') || runtimeEnv('SUPABASE_SERVICE_ROLE_KEY');
+}
+
 export function isAuthConfigured(): boolean {
-  return Boolean(runtimeEnv('SUPABASE_URL') && runtimeEnv('SUPABASE_SERVICE_ROLE_KEY'));
+  return Boolean(runtimeEnv('SUPABASE_URL') && runtimeAuthKey());
 }
 
 export function isDevBypassRequested(): boolean {
@@ -42,7 +49,7 @@ function validateRuntimeConfig(): void {
     throw new Error('生产环境禁止设置 ALLOW_DEV_BYPASS=true（开发直通仅允许 APP_ENV=development）');
   }
   if (!isAuthConfigured()) {
-    throw new Error('生产环境缺少 SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY，拒绝启动认证链');
+    throw new Error(`生产环境${MISSING_AUTH_CONFIG}，拒绝启动认证链`);
   }
 }
 
@@ -73,10 +80,10 @@ let supabase: SupabaseClient | null = null;
 
 function getSupabase(): SupabaseClient {
   const url = runtimeEnv('SUPABASE_URL');
-  const serviceKey = runtimeEnv('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !serviceKey) throw new AppError(503, '服务端认证配置缺失');
+  const apiKey = runtimeAuthKey();
+  if (!url || !apiKey) throw new AppError(503, MISSING_AUTH_CONFIG);
   if (!supabase) {
-    supabase = createClient(url, serviceKey, {
+    supabase = createClient(url, apiKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
   }
@@ -168,7 +175,7 @@ export const authMiddleware = createMiddleware<ApiEnv>(async (c, next) => {
     c.set('profile', profile);
   } else {
     // 正常不可达：assertRuntimeConfigOrThrow 已在请求前置拦截
-    throw new AppError(503, '服务端认证配置缺失');
+    throw new AppError(503, MISSING_AUTH_CONFIG);
   }
 
   await applyDebugProfileOverride(c, db);

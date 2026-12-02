@@ -83,7 +83,7 @@ emails       出站/入站邮件（direction/status/providerMessageId + 多态�
 ## 4. 认证与权限
 
 - **Supabase Auth（邮箱 + 密码）**：前端 `@supabase/ssr` 管理 session；Hono 侧 `authMiddleware` 校验 JWT 并注入 `profile`（auth.users 同步后的本地用户）。
-- **服务端运行时配置**：服务端只读 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`（不再依赖 `NEXT_PUBLIC_*`）；生产缺少配置时所有 API 前置 fail-fast 返回 503。
+- **服务端运行时配置**：`auth.getUser(token)` 使用 `SUPABASE_URL` 和 `SUPABASE_PUBLISHABLE_KEY`。未设置 publishable key 时兼容 `SUPABASE_SERVICE_ROLE_KEY`。生产缺少运行时配置时，业务 API 和就绪检查返回 503。
 - **开发直通**：Supabase Auth 未配置时，`APP_ENV=development` 使用固定开发用户。未设置 `APP_ENV` 时，`NODE_ENV=development` 也启用此行为。生产环境设置 `ALLOW_DEV_BYPASS=true` 会拒绝请求。
 - **注册默认关闭**（`ALLOW_SIGNUP` 默认 false）：Supabase 认证成功但本地 `profiles` 无记录的新用户返回 403；演示环境只保留登录。
 - **workspace 请求链路**：`JWT`（authMiddleware 校验 Supabase token → 同步 `profiles` 行）→ `membership`（按 userId 查 workspaces/memberships）→ workspace 上下文（`X-Workspace-Id` 指定；缺省取当前用户首个 membership；header 指向非本人 workspace → 403）→ service 层 scoped 查询（所有 where 强制 `workspaceId`）。`GET /api/workspaces` 返回可访问工作区与角色；`POST /api/workspaces` 创建并自动种 7 个默认管道阶段。

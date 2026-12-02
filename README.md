@@ -116,15 +116,15 @@ pg_restore --exit-on-error -d "$RESTORE_DATABASE_URL" orbit-before-upgrade.dump
 DATABASE_URL=<Supabase 连接串>
 DATABASE_SSL=true
 NEXT_PUBLIC_SUPABASE_URL=<项目 URL>          # 客户端构建期注入
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>     # 客户端构建期注入
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable key> # 客户端构建期注入，保留现有变量名
 SUPABASE_URL=<项目 URL>                      # 服务端运行时读取（与上面同一个 URL）
-SUPABASE_SERVICE_ROLE_KEY=<service role key>
+SUPABASE_PUBLISHABLE_KEY=<publishable key>   # 服务端运行时读取
 ```
 
 要点：
 
 - `NEXT_PUBLIC_*` 是**构建期**变量（Next.js 会内联进客户端 bundle），CI/构建机必须提前注入；运行时才设置对前端无效。
-- 认证即切换为 Supabase Auth（登录页启用邮箱密码表单）；生产环境缺少 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` 会 fail-fast（所有 API 返回 503，不存在"裸奔"）。
+- 服务端用 `auth.getUser(token)` 核验用户会话，优先读取 `SUPABASE_PUBLISHABLE_KEY`。既有部署可继续用 `SUPABASE_SERVICE_ROLE_KEY`。生产环境需要运行时 URL 和至少一种密钥，缺少配置时业务 API 和就绪检查返回 503。
 - **注册默认关闭**（服务端 `ALLOW_SIGNUP=false`，前端展示由 `NEXT_PUBLIC_ALLOW_SIGNUP` 控制）：新账号需先预置 `profiles` 行或显式开启注册，见 docs/03。
 - **最小多租户**：认证回答「你是谁」，membership 回答「你能看哪个 workspace」；邀请链接和成员移交已提供；完整角色管理 UI 与 RLS 仍未完成（见顶部工作区边界）。
 
@@ -155,8 +155,8 @@ OpenNext + Workers + Hyperdrive → Supabase PG：
 # 0) 构建期变量（NEXT_PUBLIC_* 必须在这时注入）
 export NEXT_PUBLIC_SUPABASE_URL=... NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
-# 1) 生产库 schema（硬前置，之后才有业务表）
-pnpm db:migrate
+# 1) 在专用 Supabase 项目关闭 Data API，再迁移目标库
+DATABASE_URL="<目标库连接串>" pnpm db:migrate
 
 # 2) Cloudflare 侧准备
 wrangler login
@@ -164,7 +164,8 @@ wrangler hyperdrive create orbit-pg --connection-string="<Supabase Direct connec
 #    把返回 id 填入 wrangler.jsonc 的 hyperdrive[0].id（当前是 TODO 占位）
 
 # 3) secrets + 发布
-wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+wrangler secret put SUPABASE_URL
+wrangler secret put SUPABASE_PUBLISHABLE_KEY
 pnpm deploy:cf
 ```
 
