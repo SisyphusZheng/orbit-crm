@@ -1,7 +1,8 @@
 import type { TargetType } from '../entities/note';
 import { Task } from '../entities/task';
 import { AppError } from '../errors';
-import { repository, withTransaction, type DbExecutor } from '../db/executor';
+import { rawQuery, repository, withTransaction, type DbExecutor } from '../db/executor';
+import { taskDateFields, workspaceBusinessDate, type WorkspaceClock } from '../domain/workspace-clock';
 import { logActivity } from './activity.service';
 import { requireTargetInWorkspace } from './tenant';
 
@@ -11,16 +12,46 @@ export interface ListParams {
   targetId?: string | null;
   dueFrom?: string;
   dueBefore?: string;
+  due?: 'today' | 'overdue';
   page?: number;
   pageSize?: number;
 }
 
-export async function listTasks(db: DbExecutor, workspaceId: string, params: ListParams) {
+function taskDueDateSql(timeZoneParameter: string) {
+  return `COALESCE(task."dueOn", timezone(${timeZoneParameter}, task."dueAt")::date)`;
+}
+
+function serializeTask(task: Task, timeZone?: string) {
+  return {
+    ...task,
+    dueAt: task.dueOn ?? task.dueAt,
+    dueDate: task.dueOn ?? (task.dueAt && timeZone ? workspaceBusinessDate(timeZone, task.dueAt) : null),
+  };
+}
+
+export async function getTaskDueCounts(db: DbExecutor, workspaceId: string, clock: WorkspaceClock) {
+  const localDay = taskDueDateSql('$2');
+  const [row] = await rawQuery<{ openTasks: number; todayTasks: number; overdueTasks: number }[]>(db, `
+    SELECT COUNT(*)::int AS "openTasks",
+           COUNT(*) FILTER (WHERE ${localDay} = $3::date)::int AS "todayTasks",
+           COUNT(*) FILTER (WHERE ${localDay} < $3::date)::int AS "overdueTasks"
+    FROM tasks task WHERE task."workspaceId" = $1 AND task.status = 'open'
+  `, [workspaceId, clock.timeZone, clock.businessDate]);
+  return row;
+}
+
+export async function listTasks(db: DbExecutor, workspaceId: string, params: ListParams, clock: WorkspaceClock) {
   const qb = repository(db, Task).createQueryBuilder('task');
 
-  qb.where('task.workspaceId = :workspaceId', { workspaceId });
-  if (params.dueFrom) qb.andWhere('task.dueAt >= :dueFrom', { dueFrom: params.dueFrom });
-  if (params.dueBefore) qb.andWhere('task.dueAt < :dueBefore', { dueBefore: params.dueBefore });
+  const dueInstant = 'COALESCE(timezone(:timeZone, task."dueOn"::timestamp), task."dueAt")';
+  const localDay = taskDueDateSql(':timeZone');
+  qb.where('task.workspaceId = :workspaceId', { workspaceId }).setParameter('timeZone', clock.timeZone);
+  if (params.dueFrom) qb.andWhere(`${dueInstant} >= :dueFrom`, { dueFrom: params.dueFrom });
+  if (params.dueBefore) qb.andWhere(`${dueInstant} < :dueBefore`, { dueBefore: params.dueBefore });
+  if (params.due) {
+    const comparison = params.due === 'today' ? '=' : '<';
+    qb.andWhere(`${localDay} ${comparison} CAST(:businessDate AS date)`, { businessDate: clock.businessDate });
+  }
   if (params.status) qb.andWhere('task.status = :status', { status: params.status });
   if (params.targetType && params.targetId) {
     qb.andWhere('task.targetType = :targetType AND task.targetId = :targetId', {
@@ -30,14 +61,15 @@ export async function listTasks(db: DbExecutor, workspaceId: string, params: Lis
   }
 
   // 到期日升序、无到期日在最后，再按创建时间倒序
-  qb.orderBy('task.dueAt', 'ASC', 'NULLS LAST').addOrderBy('task.createdAt', 'DESC').addOrderBy('task.id', 'ASC');
+  qb.addSelect(dueInstant, 'due_instant').orderBy('due_instant', 'ASC', 'NULLS LAST')
+    .addOrderBy('task.createdAt', 'DESC').addOrderBy('task.id', 'ASC');
 
   const page = params.page ?? 1;
   const pageSize = Math.min(params.pageSize ?? 50, 100);
   qb.skip((page - 1) * pageSize).take(pageSize);
 
   const [items, total] = await qb.getManyAndCount();
-  return { items, total, page, pageSize };
+  return { items: items.map((task) => serializeTask(task, clock.timeZone)), total, page, pageSize, ...clock };
 }
 
 export async function createTask(
@@ -51,13 +83,13 @@ export async function createTask(
     dueAt?: string | null;
   },
   actorId: string,
-): Promise<Task> {
+) {
   return withTransaction(db, async (em) => {
     if (input.targetType && input.targetId) {
       await requireTargetInWorkspace(em, workspaceId, input.targetType, input.targetId);
     }
     const repo = repository(em, Task);
-    const task = await repo.save(repo.create({ ...input, workspaceId }));
+    const task = await repo.save(repo.create({ ...input, ...taskDateFields(input.dueAt), workspaceId }));
     if (input.targetType && input.targetId) {
       await logActivity(em, {
         workspaceId,
@@ -69,7 +101,7 @@ export async function createTask(
         actorId,
       });
     }
-    return task;
+    return serializeTask(task);
   });
 }
 
@@ -87,14 +119,16 @@ export async function updateTask(
   id: string,
   dto: UpdateTaskDto,
   actorId: string,
-): Promise<Task> {
+) {
   return withTransaction(db, async (em) => {
     const repo = repository(em, Task);
     const task = await repo.findOneBy({ id, workspaceId });
     if (!task) throw AppError.notFound('任务不存在');
 
     const completedNow = task.status === 'open' && dto.status === 'done';
-    Object.assign(task, dto);
+    const { dueAt, ...fields } = dto;
+    Object.assign(task, fields);
+    if (dueAt !== undefined) Object.assign(task, taskDateFields(dueAt));
     const saved = await repo.save(task);
 
     if (completedNow && saved.targetType && saved.targetId) {
@@ -108,7 +142,7 @@ export async function updateTask(
         actorId,
       });
     }
-    return saved;
+    return serializeTask(saved);
   });
 }
 

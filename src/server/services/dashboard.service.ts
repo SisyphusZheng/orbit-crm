@@ -3,8 +3,9 @@ import { type LostReason, LOST_REASONS } from '../domain/lost-reasons';
 import { Opportunity } from '../entities/opportunity';
 import { Person } from '../entities/person';
 import { PipelineStage } from '../entities/pipeline-stage';
-import { Task } from '../entities/task';
+import type { WorkspaceClock } from '../domain/workspace-clock';
 import { rawQuery, repository, type DbExecutor } from '../db/executor';
+import { getTaskDueCounts } from './task.service';
 
 interface PipelineRow {
   stageId: string;
@@ -16,7 +17,7 @@ interface PipelineRow {
   isLost: boolean;
 }
 
-export interface DashboardStats {
+export interface DashboardStats extends WorkspaceClock {
   counts: { companies: number; people: number; openOpportunities: number; openTasks: number };
   /** 各阶段商机数量与金额（含 Won/Lost 终态，漏斗图/看板共用） */
   pipeline: Array<{ stageId: string; name: string; color: string | null; count: number; amount: number }>;
@@ -41,13 +42,14 @@ export interface DashboardStats {
   /* —— 行动指标（5 个字段全部按当前 workspace 过滤，口径如下）—— */
   /** 非终态（阶段 isWon/isLost 均为 false）商机 amount 合计；amount 为 NULL 按 0 计，无数据为 0 */
   pipelineTotalAmount: number;
-  /** 本自然月赢单数：closedAt 落在数据库 now() 所在自然月（[月初, 次月初)）且阶段 isWon 的商机数 */
+  /** 本自然月赢单数：closedAt 落在工作区自然月且阶段 isWon 的商机数 */
   wonThisMonthCount: number;
   /** 本自然月赢单金额：口径同 wonThisMonthCount 的商机 amount 合计；amount 为 NULL 按 0 计，无数据为 0 */
   wonThisMonthAmount: number;
   /** 即将到期商机：非终态且 expectedCloseDate 落在 [今天, 今天 + 7 天]（含两端）；空值与已过期日期不计 */
   dueSoonOpportunities: number;
-  /** 逾期任务：status='open' 且 dueAt 早于所选时区当日零点；dueAt 为空不计 */
+  /** 进行中任务，按工作区日历日与业务当天比较。 */
+  todayTasks: number;
   overdueTasks: number;
 }
 
@@ -65,13 +67,12 @@ interface LostReasonRow {
   count: number;
 }
 
-/** 行动指标行：商机侧三项聚合 + 任务逾期数子查询，一次往返取全（均按 workspace 过滤） */
+/** 商机行动指标，按工作区过滤。 */
 interface ActionMetricsRow {
   pipelineTotalAmount: number;
   wonThisMonthCount: number;
   wonThisMonthAmount: number;
   dueSoonOpportunities: number;
-  overdueTasks: number;
 }
 
 function round1(value: number): number {
@@ -81,9 +82,9 @@ function round1(value: number): number {
 export async function getDashboardStats(
   db: DbExecutor,
   workspaceId: string,
-  dayStart?: string,
+  clock: WorkspaceClock,
 ): Promise<DashboardStats> {
-  const [companies, people, openOpportunities, openTasks] = await Promise.all([
+  const [companies, people, openOpportunities, taskCounts] = await Promise.all([
     repository(db, Company).count({ where: { workspaceId } }),
     repository(db, Person).count({ where: { workspaceId } }),
     repository(db, Opportunity)
@@ -92,7 +93,7 @@ export async function getDashboardStats(
       .where('opportunity.workspaceId = :workspaceId', { workspaceId })
       .andWhere('stage.isWon = false AND stage.isLost = false')
       .getCount(),
-    repository(db, Task).count({ where: { workspaceId, status: 'open' } }),
+    getTaskDueCounts(db, workspaceId, clock),
   ]);
 
   const pipelineRows = await rawQuery<PipelineRow[]>(
@@ -152,33 +153,30 @@ export async function getDashboardStats(
     [workspaceId],
   );
 
-  // 行动指标：商机侧三项 + 任务逾期数子查询，一次往返取全（口径见 DashboardStats 字段注释）
+  // 商机侧行动指标。
   const [actionRow] = await rawQuery<ActionMetricsRow[]>(
     db,
     `SELECT COALESCE(
               SUM(o.amount) FILTER (WHERE s."isWon" = false AND s."isLost" = false), 0
             )::float AS "pipelineTotalAmount",
             COUNT(*) FILTER (
-              WHERE s."isWon" AND o."closedAt" >= date_trunc('month', now())
-                AND o."closedAt" < date_trunc('month', now()) + interval '1 month'
+              WHERE s."isWon" AND timezone($3, o."closedAt") >= date_trunc('month', $2::date)
+                AND timezone($3, o."closedAt") < date_trunc('month', $2::date) + interval '1 month'
             )::int AS "wonThisMonthCount",
             COALESCE(
               SUM(o.amount) FILTER (
-                WHERE s."isWon" AND o."closedAt" >= date_trunc('month', now())
-                  AND o."closedAt" < date_trunc('month', now()) + interval '1 month'
+                WHERE s."isWon" AND timezone($3, o."closedAt") >= date_trunc('month', $2::date)
+                  AND timezone($3, o."closedAt") < date_trunc('month', $2::date) + interval '1 month'
               ), 0
             )::float AS "wonThisMonthAmount",
             COUNT(*) FILTER (
               WHERE s."isWon" = false AND s."isLost" = false
-                AND o."expectedCloseDate" BETWEEN CURRENT_DATE AND CURRENT_DATE + 7
-            )::int AS "dueSoonOpportunities",
-            (SELECT COUNT(*) FROM tasks t
-              WHERE t."workspaceId" = $1 AND t.status = 'open' AND t."dueAt" < COALESCE($2::timestamptz, date_trunc('day', now()))
-            )::int AS "overdueTasks"
+                AND o."expectedCloseDate" BETWEEN $2::date AND $2::date + 7
+            )::int AS "dueSoonOpportunities"
        FROM opportunities o
        JOIN pipeline_stages s ON s.id = o."stageId"
       WHERE o."workspaceId" = $1`,
-    [workspaceId, dayStart ?? null],
+    [workspaceId, clock.businessDate, clock.timeZone],
   );
 
   const lostReasonRows = await rawQuery<LostReasonRow[]>(
@@ -228,7 +226,7 @@ export async function getDashboardStats(
     .map((row) => ({ reason: row.reason, count: row.count }));
 
   return {
-    counts: { companies, people, openOpportunities, openTasks },
+    counts: { companies, people, openOpportunities, openTasks: taskCounts.openTasks },
     pipeline,
     // B 口径：漏斗只含非终态阶段（Won/Lost 属于结果，不计入转化漏斗）
     stageDistribution: pipelineRows
@@ -245,6 +243,8 @@ export async function getDashboardStats(
     wonThisMonthCount: actionRow?.wonThisMonthCount ?? 0,
     wonThisMonthAmount: actionRow?.wonThisMonthAmount ?? 0,
     dueSoonOpportunities: actionRow?.dueSoonOpportunities ?? 0,
-    overdueTasks: actionRow?.overdueTasks ?? 0,
+    todayTasks: taskCounts.todayTasks,
+    overdueTasks: taskCounts.overdueTasks,
+    ...clock,
   };
 }

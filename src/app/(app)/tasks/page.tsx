@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { addDays, format, startOfDay } from 'date-fns';
 import { Building2, ListTodo, Loader2, Plus, Target, Trash2, User } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
@@ -19,12 +18,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ViewSwitch } from '@/components/common/view-switch';
 import { api, buildQuery } from '@/lib/api-client';
-import { formatDate } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import type { Paginated, TargetType, Task } from '@/lib/types';
 
 type StatusFilter = 'open' | 'done';
-/** 进行中任务按本地自然日筛选 */
+/** 进行中任务按工作区业务日筛选 */
 type DueFilter = 'all' | 'today' | 'overdue';
 
 const DUE_FILTER_LABEL: Record<DueFilter, string> = {
@@ -54,14 +52,6 @@ const TARGET_LABEL: Record<TargetType, string> = {
 /** 任务表列宽：标题自适应，其余固定；行高 52px 对齐 Twenty 列表 */
 const TASK_ROW_GRID = 'task-row grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_70px_122px_76px_32px]';
 
-/** dueAt（ISO 串）→ 本地日历日 yyyy-MM-dd；无截止/非法值返回 null（date-fns 按本地时区格式化） */
-function dueDayKey(value: string | null): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return format(date, 'yyyy-MM-dd');
-}
-
 /** 状态 pill：带状态点，进行中=蓝点，已完成=绿点 */
 function StatusPill({ status }: { status: Task['status'] }) {
   const done = status === 'done';
@@ -85,22 +75,22 @@ function TasksContent() {
   const router = useRouter();
   const params = useSearchParams();
   const [status, setStatus] = useState<StatusFilter>('open');
-  const [dueFilter, setDueFilter] = useState<DueFilter>(params.get('due') === 'overdue' ? 'overdue' : 'all');
+  const initialDue = params.get('due');
+  const [dueFilter, setDueFilter] = useState<DueFilter>(initialDue === 'today' || initialDue === 'overdue' ? initialDue : 'all');
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [page, setPage] = useState(1);
-  const today = startOfDay(new Date());
-  const since = today.toISOString();
-  const until = addDays(today, 1).toISOString();
   const period = status === 'open' ? dueFilter : 'all';
-  const dueFrom = period === 'today' ? since : undefined;
-  const dueBefore = period === 'today' ? until : period === 'overdue' ? since : undefined;
   const listQuery = useQuery({
-    queryKey: [...queryKeys.tasks.page(status), page, dueFrom, dueBefore],
-    queryFn: () => api<Paginated<Task>>(`/tasks${buildQuery({ status, page, pageSize: 50, dueFrom, dueBefore })}`),
+    queryKey: [...queryKeys.tasks.page(status), page, period],
+    queryFn: ({ signal }) => api<Paginated<Task> & { businessDate: string; timeZone: string }>(
+      `/tasks${buildQuery({ status, page, pageSize: 50, due: period === 'all' ? undefined : period })}`, { signal },
+    ),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always',
   });
   const queryClient = useQueryClient();
   // 任务页与记录抽屉共享 ['tasks'] 前缀：一次失效即可同步两处 + dashboard 的待办计数
@@ -155,8 +145,7 @@ function TasksContent() {
 
   const visibleTasks = listQuery.data?.items ?? [];
   const pageCount = Math.max(1, Math.ceil((listQuery.data?.total ?? 0) / 50));
-  const todayKey = format(today, 'yyyy-MM-dd');
-  const dayOf = (task: Task) => dueDayKey(task.dueAt);
+  const todayKey = listQuery.data?.businessDate;
 
   // 空态文案：区分「真没任务」与「当前筛选无匹配」，语气统一为「暂无…」
   const emptyCopy =
@@ -172,7 +161,7 @@ function TasksContent() {
 
   return (
     <PageContainer>
-      <PageHeader title="任务" description="跟进待办事项" />
+      <PageHeader title="任务" description={listQuery.data ? `业务日 ${listQuery.data.businessDate}（${listQuery.data.timeZone}）` : '跟进待办事项'} />
 
       <div className="space-y-5">
         <div className="task-composer flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
@@ -193,6 +182,7 @@ function TasksContent() {
             onChange={setDueDate}
             ariaLabel="任务截止日期"
             placeholder="截止日"
+            today={todayKey ?? null}
             className="w-36 shrink-0"
           />
           <Button
@@ -275,9 +265,9 @@ function TasksContent() {
               </div>
               {visibleTasks.map((task) => {
                 const TargetIcon = task.targetType ? TARGET_ICON[task.targetType] : null;
-                const day = dayOf(task);
-                const overdue = status === 'open' && day !== null && day < todayKey;
-                const dueToday = status === 'open' && day === todayKey;
+                const day = task.dueDate;
+                const overdue = status === 'open' && Boolean(day && todayKey && day < todayKey);
+                const dueToday = status === 'open' && Boolean(day && day === todayKey);
                 return (
                   <div
                     key={task.id}
@@ -319,6 +309,7 @@ function TasksContent() {
                         // 行内改期：点开日历选新日期即 PATCH /api/tasks/:id
                         <DatePicker
                           value={day ?? ''}
+                          today={todayKey ?? null}
                           onChange={(next) => rescheduleMutation.mutate({ task, dueAt: next })}
                           ariaLabel={`修改任务「${task.title}」的截止日期`}
                           placeholder="设置截止日"
@@ -336,7 +327,7 @@ function TasksContent() {
                         />
                       ) : (
                         <span className="text-xs text-muted-foreground">
-                          {task.dueAt ? formatDate(task.dueAt) : '—'}
+                          {day ?? '—'}
                         </span>
                       )}
                     </div>

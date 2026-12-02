@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { api, buildQuery } from '@/lib/api-client';
-import { formatDate } from '@/lib/format';
 import { invalidateRecord, queryKeys } from '@/lib/query-keys';
 import type { TargetType, Task } from '@/lib/types';
 import { RecordSection } from './record-section';
@@ -23,7 +22,8 @@ export function RecordTasks({ targetType, targetId }: { targetType: TargetType; 
 
   const tasksQuery = useQuery({
     queryKey: queryKeys.tasks.ofRecord(targetType, targetId),
-    queryFn: () => api<{ items: Task[] }>(`/tasks${buildQuery({ targetType, targetId, pageSize: 50 })}`),
+    queryFn: () => api<{ items: Task[]; businessDate: string }>(`/tasks${buildQuery({ targetType, targetId, pageSize: 50 })}`),
+    refetchOnWindowFocus: true,
   });
 
   const addTaskMutation = useMutation({
@@ -71,8 +71,8 @@ export function RecordTasks({ targetType, targetId }: { targetType: TargetType; 
             >
               {task.title}
             </span>
-            {task.dueAt && (
-              <span className="text-xs text-muted-foreground">截止 {formatDate(task.dueAt)}</span>
+            {task.dueDate && (
+              <span className="text-xs text-muted-foreground">截止 {task.dueDate}</span>
             )}
           </div>
         ))}
@@ -109,6 +109,7 @@ export function RecordTasks({ targetType, targetId }: { targetType: TargetType; 
           onChange={setDueDate}
           ariaLabel="任务截止日期"
           placeholder="截止日"
+          today={tasksQuery.data?.businessDate ?? null}
           className="w-32"
         />
         <Button

@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { workspaceClock } from '../../domain/workspace-clock';
 import { AppError } from '../../errors';
 import { isUuid, taskCreateSchema, taskListQuerySchema, taskUpdateSchema } from '../schemas';
 import { validationHook } from '../validation';
@@ -13,7 +14,8 @@ export const tasksRouter = new Hono<ApiEnv>()
   })
   .get('/', zValidator('query', taskListQuerySchema, validationHook), async (c) => {
     const db = c.get('db');
-    return c.json(await taskService.listTasks(db, c.var.workspace.id, c.req.valid('query')));
+    const { id, timeZone } = c.var.workspace;
+    return c.json(await taskService.listTasks(db, id, c.req.valid('query'), workspaceClock(timeZone)));
   })
   .post('/', zValidator('json', taskCreateSchema, validationHook), async (c) => {
     const db = c.get('db');

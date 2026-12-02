@@ -1,32 +1,20 @@
 # 业务流程全景与全链路集成
 
-> 文档口径（2026-11-23，对齐当前工作区代码）：
-> **已实现** = 有 UI 与 API（或脚本）可点到、行为可复现；**进行中** = 本迭代已开工、契约已定，但尚未达到可演示/可验收；**规划** = 未排期，只作为演进方向，不计入当前功能承诺。
-> 多租户边界（最小切片）见 [docs/01-benchmark-evaluation.md §二](01-benchmark-evaluation.md)；本文所有状态以代码为准，不把 Roadmap 写成现状。
+本地候选支持线索、商机、合同、交付和客户经营的主链。功能的外部服务验收状态见[项目主页](../README.md#本地候选与升级)；本地完整示例见[客户旅程演示](06-starter-extension.md#本地客户旅程演示数据)。
 
-## 一、产品边界（先定范围，再谈覆盖）
+## 一、产品边界
 
-- **目标用户**：5–50 人 B2B 销售团队（SaaS / 软件 / 企业服务）的**新签场景**。
-- **当前形态**：**最小多租户切片**——9 张业务表按 `workspaceId` 隔离，API 用 `X-Workspace-Id` 选择工作区（缺省取首个 membership），删除公司/联系人/商机有 owner|admin 角色闸门；成员邀请 UI/RLS 未做（见 docs/01 §二）。
-- **核心流程**：建档（公司/联系人）→ 商机流转（7 阶段管道）→ 跟进（备注/任务/邮件/时间线）→ 成交/输单复盘。
-- **当前明确不做**（切片阶段缺前提，或投入产出不匹配）：线索池/客户公海、商机审批流、多币种、移动端、邮件序列、日历/企微集成、自定义对象/字段引擎。理由与取舍见 docs/01 §二。
+工作区成员关系和角色约束业务查询，界面支持创建、切换、邀请链接和离职交接。关键关联由同工作区复合外键保护。真实 Supabase 登录、飞书测试组织、真实模型和 RLS 尚未完成外部验收。
 
-因此下面这张“常规 CRM 全业务地图”只承诺覆盖主链；支撑流程按 **已实现/进行中/规划** 逐项标注，不做“文档先行”。
+## 二、主链覆盖
 
-## 二、主链覆盖度
-
-| # | 环节 | 当前覆盖 | 状态 | 代码路径 |
-| --- | --- | --- | --- | --- |
-| 1 | 获客 Lead | 无线索实体；外部线索只能以备注/邮件形式沉淀，尚无“线索池 → 转化为公司+联系人+商机”的动作 | 规划 | （数据模型缺 lead 实体） |
-| 2 | 资格 Qualify | 无评分/资格字段，是否合格靠人工备注判断 | 规划 | — |
-| 3 | 商机 Pipeline | 7 阶段数据驱动看板、dnd-kit 拖拽、乐观更新 + 失败回滚、表格双视图、阶段金额分布；表格已有搜索/排序/分页/列显隐/行密度，服务端多条件筛选与批量操作未实现 | 已实现 | `src/server/entities/opportunity.ts`、`src/server/entities/pipeline-stage.ts`、`src/server/services/opportunity.service.ts`、`src/app/(app)/deals/page.tsx`、`src/components/kanban/kanban-board.tsx` |
-| 4 | 跟进 Activity | 备注/任务/邮件三类挂载记录 + 统一时间线；限制：任务无负责人与到期提醒、邮件无模板/线程/回复（见第四节） | 已实现（有限制） | `src/components/records/record-notes.tsx`、`record-tasks.tsx`、`record-emails.tsx`、`record-timeline.tsx`、`src/server/services/note.service.ts`、`task.service.ts`、`email.service.ts` |
-| 5 | 成交 Close | Won/Lost 终态阶段；进入终态自动记 `closedAt`，Lost 可选 `lostReason`（枚举见第三节），回到进行中自动清空 | 已实现 | `src/server/services/opportunity.service.ts`（终态字段维护）、`src/app/(app)/deals/page.tsx`（拖入 Lost 时选原因）、`src/server/domain/lost-reasons.ts`、`src/server/api/schemas.ts` |
-| 6 | 交接 Handoff | 无订单/续约/客服对象，交接只能靠备注 | 规划 | — |
-| 7 | 复盘 Review | 赢单率、阶段分布、平均阶段停留、平均关闭周期、输单原因分布（指标定义见第三节） | 已实现 | `src/server/services/dashboard.service.ts`、`src/app/(app)/dashboard/page.tsx`、`src/app/(app)/dashboard/charts.tsx` |
-| 8 | 数据治理 | 导入导出/去重/合并/字段唯一性校验均未做 | 规划 | README Roadmap；当前库已有重复公司，靠 `pnpm db:reset` 恢复干净演示数据 |
-| 9 | 协作 | 最小多租户已实现：workspace 隔离 + owner/admin/member 角色（删除闸门）+ 工作区列表/创建 API（前端切换器未做）；成员邀请 UI/公海/审批未做 | 已实现（隔离/闸门）/ 规划（成员 UI） | `src/server/middleware/workspace.ts`、`src/server/api/routes/workspaces.ts`、`src/server/db/migrations/002_workspaces.sql` |
-| 10 | 集成 | 邮件已实现；日历/通用 webhook 未做（仅有邮件 webhook） | 已实现 / 规划 | 第四节 |
+| 环节 | 本地能力 | 入口或实现 |
+| --- | --- | --- |
+| 线索 | 来源去重、认领、培育/淘汰、移交和幂等转化 | `src/server/services/lead.service.ts`、线索页面 |
+| 商机 | 管道、角色、原话出处、下一决策与试点结论；失败回滚 | `src/server/services/opportunity.service.ts`、商机页面 |
+| 合同与交付 | 草稿、商业条款批准与签署；交接退回和接单、上线与客户验收 | `src/server/services/contract.service.ts`、客户履约页面 |
+| 客户经营 | 价值回访、来源信号与跟进、续约、不续约和独立扩容 | 客户履约与客户经营页面 |
+| 协作与集成 | 工作区邀请和成员移交；纪要模拟、人工整理及可选本地模型接口 | 工作区菜单、纪要建议页面；外部联调另验 |
 
 ## 三、复盘指标定义（与代码一致）
 
@@ -93,24 +81,6 @@ export default {
 };
 ```
 
-## 五、支撑流程状态总表
+## 五、演示与验证
 
-| 能力 | 状态 | 说明 / 代码路径 |
-| --- | --- | --- |
-| 表格增强（多条件筛选 / 批量操作 / 列宽拖拽） | 规划 | 当前已有搜索 + 排序 + 分页 + 列显隐 + 行密度（纯前端视图偏好，不持久化）；服务端筛选未开放、批量未做（`src/components/data-table/data-table.tsx`） |
-| CSV 导入导出 / 去重合并 / 字段唯一约束 | 规划 | README Roadmap；当前库有重复公司，导入前应先做治理 |
-| 任务负责人 / 到期提醒 / 通知中心 | 规划 | `Task` 实体无 assignee（`src/server/entities/task.ts`）；唯一“通知”是 sonner toast |
-| 全局活动流 / 审计操作人 | 已实现（记录级）/ 规划（全局） | `activities` 有 `actorId`，记录抽屉时间线已展示事件；全局 feed 与操作人展示未做 |
-| 工作区隔离 / 角色闸门 | 已实现 | 9 表 `workspaceId` + `X-Workspace-Id` + membership 校验；删除公司/联系人/商机 owner|admin，member 403（`src/server/middleware/workspace.ts`、`src/server/api/routes/workspaces.ts`、`002_workspaces.sql`） |
-| 成员管理 / 邀请 UI、RBAC 细分、RLS 纵深 | 规划 | 成员邀请、角色管理页未做；RLS 列为可选加固，当前应用层过滤是唯一强制层 |
-| 自定义字段 | 规划 | 实体有 `customFields jsonb` 预留，API 未暴露 |
-| 健康检查 / 生产迁移 | 已实现 | `scripts/db-migrate.mjs`（多文件幂等）+ `src/server/db/migrations/001_init.sql`、`002_workspaces.sql`；`/api/health` 存活、`/api/ready` 就绪 |
-| 测试 / CI | 已实现 | `vitest run`（7 个测试文件 / 59 用例）+ `.github/workflows/ci.yml`（lint/typecheck/test/build）；工作区隔离的行为验收由 `scripts/verify-tenancy.mjs` 覆盖 |
-
-## 六、演示数据链路（10 分钟演示怎么准备）
-
-- `pnpm db:seed`（`scripts/seed-demo.mjs`，workspace-aware）：**幂等、固定 UUID 命名空间、直连 PG、无需 dev server**；默认工作区（`slug=default`）写入 8 公司 / 12 联系人 / 13 商机（9 进行中、2 赢单、2 输单）/ 6 备注 / 6 任务（含 1 条逾期、1 条已完成）/ 3 收藏 / 4 封邮件；商机 `createdAt` 分布在近 6 个月，Won/Lost 带 `closedAt`，Lost 带 `lostReason`（`competitor`/`no_budget`）。同时幂等创建 `slug=empty-demo` 空工作区（租户 B owner）与成员关系（dev=owner@default；tenant-b=member@default / owner@empty-demo）；empty-demo 始终保持 0 业务数据。重跑只重建演示命名空间内的行，不碰其他数据。
-- `pnpm db:reset`（`scripts/reset-demo.mjs`）：打印将清空的表与行数 → TRUNCATE 8 张业务数据表（保留 `profiles` / `workspaces` / `memberships` / `pipeline_stages` 配置身份表）→ 重灌演示数据；单事务，失败回滚；非交互环境需 `--yes`（终端下会二次确认）。清理历史冒烟/重复数据用 `pnpm db:reset`，`db:seed` 不负责清理非演示数据。
-- **隔离验收**：`APP_ENV=development pnpm dev`（另开终端）→ `pnpm verify:tenancy`（即 `node scripts/verify-tenancy.mjs`）；断言 A 有数据/B 空、跨租户 404、member 删除 403、owner 删除成功、dashboard 新字段存在。未用 `APP_ENV=development` 启动时，B 身份相关断言会 SKIP 并提示启动方式。
-- **演示顺序建议**：仪表盘（赢单率/阶段分布/平均关闭周期/输单原因）→ 商机看板把一张卡拖到 Lost（选输单原因）→ 公司/联系人抽屉看时间线与邮件 → ⌘K 全局搜索 → 任务页（列表按到期日升序，首条即逾期任务）→ 租户隔离说明（A/B 两个工作区数据互不可见，可现场跑 verify-tenancy）。
-- **底线**：本地未配置 `RESEND_API_KEY` 时邮件为模拟发送；演示数据里的历史邮件是种子数据，不是真实往来。
+在专用库按[客户旅程准备步骤](06-starter-extension.md#本地客户旅程演示数据)运行 `pnpm demo:journey --reset`；命令会重置两个演示工作区。`pnpm verify:tenancy --strict`、`pnpm verify:journey` 及各领域脚本在本地验证隔离和业务行为，示例数据不代表实际客户。开发环境未配置 Resend 时邮件为落库模拟；真实投递和外部账号须单独验收。

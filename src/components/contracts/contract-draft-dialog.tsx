@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useController, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { EntityFormField } from '@/components/common/entity-form-field';
+import { RecordRelationField } from '@/components/common/record-relation-field';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -15,7 +16,6 @@ import { api, jsonBody } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { contractDraftSchema, type ContractDraftInput } from '@/server/domain/contract';
 import type { ContractDetail, ContractLink } from './contract-record';
-import { ContractRelationField } from './contract-relation-field';
 
 type Fields = {
   number: string;
@@ -105,7 +105,7 @@ export function ContractDraftDialog({
             <EntityFormField label="合同名称" required error={errors.name?.message}>
               {(attrs) => <Input {...attrs} maxLength={160} {...form.register('name')} />}
             </EntityFormField>
-            <ContractRelationField
+            <RecordRelationField
               label="客户公司"
               path="companies"
               required
@@ -120,7 +120,7 @@ export function ContractDraftDialog({
                 form.setValue('opportunityId', '');
               }}
             />
-            <ContractRelationField
+            <RecordRelationField
               key={companySelection?.id}
               label="关联商机"
               path="opportunities"

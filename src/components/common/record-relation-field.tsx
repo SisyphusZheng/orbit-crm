@@ -7,16 +7,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, buildQuery } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
-import type { Paginated } from '@/lib/types';
-import type { ContractLink } from './contract-record';
+import { personName, type Paginated, type Person } from '@/lib/types';
+
+export type RecordChoice = { id: string; name: string };
 
 const PAGE_SIZE = 25;
 const selectClass = 'h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base md:text-sm focus-visible:outline-ring disabled:opacity-50 aria-invalid:border-destructive';
 
-export function ContractRelationField({
+export function RecordRelationField({
   label,
   path,
   companyId,
+  initialSearch = '',
   disabled = false,
   required = false,
   error,
@@ -26,18 +28,19 @@ export function ContractRelationField({
   onSelect,
 }: {
   label: string;
-  path: 'companies' | 'opportunities';
+  path: 'companies' | 'opportunities' | 'people';
   companyId?: string;
+  initialSearch?: string;
   required?: boolean;
   disabled?: boolean;
   error?: string;
-  selection: ContractLink | null;
+  selection: RecordChoice | null;
   selectRef: Ref<HTMLSelectElement>;
-  onBlur: () => void;
-  onSelect: (selection: ContractLink | null) => void;
+  onBlur?: () => void;
+  onSelect: (selection: RecordChoice | null) => void;
 }) {
-  const [input, setInput] = useState('');
-  const [search, setSearch] = useState('');
+  const [input, setInput] = useState(initialSearch.slice(0, 100));
+  const [search, setSearch] = useState(initialSearch.trim().slice(0, 100));
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -50,15 +53,28 @@ export function ContractRelationField({
     return () => clearTimeout(timer);
   }, [input, search]);
 
+  const queryKey = {
+    companies: queryKeys.companies.relationOptions(page, search),
+    opportunities: queryKeys.deals.companyOptions(companyId, page, search),
+    people: queryKeys.people.companyOptions(companyId, page, search),
+  }[path];
   const choices = useQuery({
-    queryKey: path === 'companies'
-      ? queryKeys.companies.contractOptions(page, search)
-      : queryKeys.deals.companyOptions(companyId, page, search),
+    queryKey,
     enabled: !disabled,
-    queryFn: ({ signal }) => api<Paginated<ContractLink>>(
-      `/${path}${buildQuery({ companyId, page, search, pageSize: PAGE_SIZE, sortBy: 'name', order: 'asc' })}`,
-      { signal },
-    ),
+    queryFn: async ({ signal }) => {
+      const sortBy = path === 'people' ? 'firstName' : 'name';
+      const result = await api<Paginated<RecordChoice | Person>>(
+        `/${path}${buildQuery({ companyId, page, search, pageSize: PAGE_SIZE, sortBy, order: 'asc' })}`,
+        { signal },
+      );
+      return {
+        ...result,
+        items: result.items.map((item) => ({
+          id: item.id,
+          name: 'firstName' in item ? personName(item) : item.name,
+        })),
+      };
+    },
   });
   const items = choices.data?.items ?? [];
   const options = selection && !items.some(({ id }) => id === selection.id)
@@ -79,7 +95,7 @@ export function ContractRelationField({
             onBlur={onBlur}
             onChange={(event) => onSelect(options.find(({ id }) => id === event.target.value) ?? null)}
           >
-            <option value="">{required ? '请选择客户公司' : '暂不关联商机'}</option>
+            <option value="">{required ? `请选择${label}` : `暂不设置${label}`}</option>
             {options.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
         )}

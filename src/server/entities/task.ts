@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -9,6 +10,7 @@ import {
 import { TargetType } from './note';
 
 @Entity('tasks')
+@Check('CHK_tasks_due_kind', 'num_nonnulls("dueAt", "dueOn") <= 1')
 export class Task {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -34,6 +36,9 @@ export class Task {
 
   @Column({ type: 'timestamptz', nullable: true })
   dueAt: Date | null;
+
+  @Column({ type: 'date', nullable: true })
+  dueOn: string | null;
 
   @Column({ type: 'text', default: 'open' })
   status: 'open' | 'done';

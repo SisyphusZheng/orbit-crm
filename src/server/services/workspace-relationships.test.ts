@@ -25,16 +25,20 @@ function database() {
     [Company, { findOneBy: companyLookup }],
     [Person, { findOneBy: contactLookup, create: (person: Partial<Person>) => person, save: personSave }],
     [Opportunity, {
-      findOne: vi.fn()
-        .mockResolvedValueOnce({ id: opportunityId, workspaceId, stage, stageId: stage.id, companyId, contactId })
-        .mockResolvedValue(null),
+      createQueryBuilder: () => ({
+        innerJoinAndSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        setLock: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ id: opportunityId, workspaceId, stage, stageId: stage.id, companyId, contactId }),
+      }),
+      findOne: vi.fn().mockResolvedValue(null),
       create: (deal: Partial<Opportunity>) => deal,
       save: opportunitySave,
     }],
     [PipelineStage, { findOneBy: vi.fn().mockResolvedValue(stage) }],
   ]);
-  const manager = { getRepository: (entity: unknown) => repositories.get(entity) };
-  const db = { transaction: (work: (em: typeof manager) => unknown) => work(manager) } as DbExecutor;
+  const manager = { getRepository: (entity: unknown) => repositories.get(entity), query: vi.fn().mockResolvedValue([]) };
+  const db = { transaction: (work: (em: typeof manager) => unknown) => work(manager) } as unknown as DbExecutor;
   return { db, companyLookup, contactLookup, personSave, opportunitySave };
 }
 

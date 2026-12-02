@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import type { DbExecutor } from '../db/executor';
-import { repository, withTransaction } from '../db/executor';
+import { rawQuery, repository, withTransaction } from '../db/executor';
 import { seedDefaultStages } from '../db/seed';
 import {
   DEFAULT_WORKSPACE_ID,
@@ -10,14 +10,36 @@ import {
   type WorkspaceRole,
 } from '../domain/workspace-constants';
 import { Membership } from '../entities/membership';
+import { Profile } from '../entities/profile';
 import { Workspace } from '../entities/workspace';
 import { AppError } from '../errors';
+import { DEFAULT_WORKSPACE_TIME_ZONE } from '../domain/workspace-clock';
 
 export interface WorkspaceSummary {
   id: string;
   name: string;
   slug: string;
   role: WorkspaceRole;
+  timeZone: string;
+}
+
+export async function updateWorkspaceTimeZone(db: DbExecutor, id: string, timeZone: string) {
+  const [settings] = await rawQuery<{ name: string }[]>(db, 'SELECT name FROM pg_timezone_names WHERE lower(name) = lower($1) LIMIT 1', [timeZone]);
+  if (!settings) throw AppError.badRequest('当前数据库不支持此时区');
+  await repository(db, Workspace).update({ id }, { timeZone: settings.name });
+  return { timeZone: settings.name };
+}
+
+export function listWorkspaceMembers(db: DbExecutor, workspaceId: string) {
+  return repository(db, Membership).createQueryBuilder('membership')
+    .innerJoin(Profile, 'profile', 'profile.id = membership.userId')
+    .select('profile.id', 'id')
+    .addSelect('COALESCE(profile.name, profile.email)', 'name')
+    .addSelect('membership.role', 'role')
+    .where({ workspaceId, disabledAt: IsNull() })
+    .orderBy('name', 'ASC')
+    .addOrderBy('profile.id', 'ASC')
+    .getRawMany<{ id: string; name: string; role: WorkspaceRole }>();
 }
 
 /** 当前用户可见的工作区列表（带本人角色），按加入时间升序（第一个 = 默认工作区）。 */
@@ -26,7 +48,7 @@ export async function listWorkspacesForUser(
   userId: string,
 ): Promise<WorkspaceSummary[]> {
   const memberships = await repository(db, Membership).find({
-    where: { userId },
+    where: { userId, disabledAt: IsNull() },
     order: { createdAt: 'ASC' },
   });
   if (memberships.length === 0) return [];
@@ -44,6 +66,7 @@ export async function listWorkspacesForUser(
         name: workspace.name,
         slug: workspace.slug,
         role: membership.role,
+        timeZone: workspace.timeZone,
       },
     ];
   });
@@ -81,6 +104,7 @@ export async function ensureDebugMembership(
   const workspace = await ensureDefaultWorkspace(db);
   const repo = repository(db, Membership);
   const existing = await repo.findOneBy({ userId: profileId, workspaceId: workspace.id });
+  if (existing?.disabledAt) throw AppError.forbidden('当前账号无权访问该工作区');
   if (existing) return existing;
   await repo
     .createQueryBuilder()
@@ -90,6 +114,7 @@ export async function ensureDebugMembership(
     .execute();
   const created = await repo.findOneBy({ userId: profileId, workspaceId: workspace.id });
   if (!created) throw new AppError(500, '调试成员初始化失败');
+  if (created.disabledAt) throw AppError.forbidden('当前账号无权访问该工作区');
   return created;
 }
 
@@ -139,6 +164,7 @@ export async function createWorkspace(
         role: 'owner',
       }),
     );
-    return { id: workspace.id, name: workspace.name, slug: workspace.slug, role: 'owner' };
+    return { id: workspace.id, name: workspace.name, slug: workspace.slug, role: 'owner',
+      timeZone: workspace.timeZone ?? DEFAULT_WORKSPACE_TIME_ZONE };
   });
 }

@@ -18,6 +18,8 @@ export interface DatePickerProps {
   disabled?: boolean;
   /** 是否显示「清除」 */
   clearable?: boolean;
+  /** null 表示工作区业务日正在加载。 */
+  today?: string | null;
   /** 有值时是否在右侧显示「修改」提示（行内紧凑场景可关掉） */
   hideActionHint?: boolean;
 }
@@ -45,6 +47,7 @@ export function DatePicker({
   className,
   disabled = false,
   clearable = true,
+  today,
   hideActionHint = false,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
@@ -91,8 +94,9 @@ export function DatePicker({
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-xs"
+            disabled={today === null}
             onClick={() => {
-              onChange(todayISO());
+              onChange(today ?? todayISO());
               setOpen(false);
             }}
           >

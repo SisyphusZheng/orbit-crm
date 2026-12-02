@@ -1,6 +1,5 @@
 'use client';
 
-import { startOfDay } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, ListTodo, Target, Timer, Trophy, Users } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -47,10 +46,11 @@ function ChartSkeleton() {
 export default function DashboardPage() {
   const router = useRouter();
 
-  const dayStart = startOfDay(new Date()).toISOString();
   const statsQuery = useQuery({
-    queryKey: [...queryKeys.dashboard, dayStart],
-    queryFn: () => api<DashboardStats>(`/dashboard?dayStart=${encodeURIComponent(dayStart)}`),
+    queryKey: queryKeys.dashboard,
+    queryFn: ({ signal }) => api<DashboardStats>('/dashboard', { signal }),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always',
   });
 
   if (statsQuery.isPending) {
@@ -102,7 +102,7 @@ export default function DashboardPage() {
     <PageContainer>
       <PageHeader title="仪表盘" description="销售概况与管道复盘" />
 
-      <div className="ledger-summary grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-4" aria-label="业务行动摘要">
+      <div className="ledger-summary grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-5" aria-label="业务行动摘要">
         <div className="flex flex-col items-start gap-2 bg-card p-5 text-left">
           <span className="text-sm text-muted-foreground">管道总额</span>
           <span className="text-xl font-semibold tabular-nums">{formatAmount(stats.pipelineTotalAmount)}</span>
@@ -119,6 +119,14 @@ export default function DashboardPage() {
             {stats.dueSoonOpportunities} 个商机
           </span>
         </div>
+        <button
+          type="button"
+          onClick={() => router.push('/tasks?due=today')}
+          className="flex flex-col items-start gap-2 bg-card p-5 text-left transition-colors hover:bg-accent"
+        >
+          <span className="text-sm text-muted-foreground">今日到期任务</span>
+          <span className="text-xl font-semibold tabular-nums">{stats.todayTasks} 个</span>
+        </button>
         <button
           type="button"
           onClick={() => router.push('/tasks?due=overdue')}

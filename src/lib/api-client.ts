@@ -61,31 +61,30 @@ function loadSupabase(): Promise<SupabaseModule> {
   return supabaseModule;
 }
 
-async function getAccessToken(): Promise<string | null> {
-  try {
-    const mod = await loadSupabase();
-    return await mod.getSupabaseAccessToken();
-  } catch {
-    return null;
-  }
+async function getRequestSession() {
+  if (!isSupabaseConfigured) return null;
+  const mod = await loadSupabase();
+  return mod.getSupabaseRequestSession();
 }
 
-/** 会话失效事件：由应用壳（AppShell）监听后走 next/navigation 跳登录，避免在数据层直接操作 window.location */
+/** 应用壳收到会话边界事件后切换文档，清除页面与缓存中的旧身份。 */
 export const AUTH_UNAUTHORIZED_EVENT = 'orbit:unauthorized';
+export const AUTH_IDENTITY_CHANGED_EVENT = 'orbit:identity-changed';
 
-/** 401 全局兜底：清本地会话（Supabase 形态）并广播事件，避免会话过期后整站报错但用户无感知 */
-async function handleUnauthorized(): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  try {
-    const mod = await loadSupabase();
-    await mod.signOutSupabase();
-  } catch {
-    // 清理失败不阻塞跳转
-  }
+function announceAuthEvent(event: string) {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
+    window.dispatchEvent(new Event(event));
   }
 }
+
+type ApiWorkspace = { profileId: string; workspaceId: string | null };
+let apiWorkspace: ApiWorkspace | null = null;
+
+export function bindApiWorkspace(workspace: ApiWorkspace | null) {
+  apiWorkspace = workspace;
+}
+
+type ApiRequestInit = RequestInit & { expectedProfileId?: string };
 
 /**
  * 统一 API 客户端：
@@ -93,17 +92,32 @@ async function handleUnauthorized(): Promise<void> {
  * - 统一错误解析为 ApiError（兼容 { error } 与 zValidator 的 ZodError 结构）；
  * - 401 统一清会话并跳登录。
  */
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers = new Headers(init?.headers);
-  if (init?.body && !headers.has('Content-Type')) {
+export async function api<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+  const scope = apiWorkspace;
+  const { expectedProfileId = scope?.profileId, ...request } = init;
+  const headers = new Headers(request.headers);
+  if (request.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const token = await getAccessToken();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const session = await getRequestSession();
+  if (isSupabaseConfigured && !session) {
+    announceAuthEvent(AUTH_UNAUTHORIZED_EVENT);
+    throw new ApiError(401, '未登录或登录已过期');
+  }
+  if (session && expectedProfileId && session.profileId !== expectedProfileId) {
+    announceAuthEvent(AUTH_IDENTITY_CHANGED_EVENT);
+    throw new ApiError(409, '登录账号已变更，请重新加载');
+  }
+  if (session) headers.set('Authorization', `Bearer ${session.token}`);
+  const endpoint = path.split('?')[0];
+  const workspaceFree = endpoint === '/me'
+    || endpoint === '/workspace-invitations/accept'
+    || (endpoint === '/workspaces' && (request.method ?? 'GET') === 'GET');
+  if (scope?.workspaceId && !workspaceFree) headers.set('X-Workspace-Id', scope.workspaceId);
 
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { ...init, headers });
+    res = await fetch(`/api${path}`, { ...request, headers, cache: 'no-store' });
   } catch (error) {
     throw new ApiError(0, '网络请求失败，请检查网络后重试', error);
   }
@@ -111,7 +125,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const payload: unknown = await res.json().catch(() => null);
     const message = extractApiErrorMessage(payload, res.status);
-    if (res.status === 401) await handleUnauthorized();
+    if (res.status === 401 && session) {
+      const current = await getRequestSession();
+      if (current?.profileId !== session.profileId) {
+        announceAuthEvent(current ? AUTH_IDENTITY_CHANGED_EVENT : AUTH_UNAUTHORIZED_EVENT);
+      } else if (current.token === session.token) {
+        announceAuthEvent(AUTH_UNAUTHORIZED_EVENT);
+      }
+    }
     throw new ApiError(res.status, message, payload);
   }
   if (res.status === 204) return undefined as T;

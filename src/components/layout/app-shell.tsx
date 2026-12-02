@@ -2,17 +2,24 @@
 
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Menu, Orbit } from 'lucide-react';
+import { ErrorState } from '@/components/common/error-state';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { api, ApiError, AUTH_UNAUTHORIZED_EVENT } from '@/lib/api-client';
+import {
+  api, AUTH_IDENTITY_CHANGED_EVENT, AUTH_UNAUTHORIZED_EVENT, bindApiWorkspace,
+} from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase';
+import { restoreWorkspace, switchWorkspaceDocument, type WorkspaceSummary } from '@/lib/workspace-selection';
+import { PageLoading } from './page-loading';
 import { Sidebar } from './sidebar';
+import { WorkspaceCreateDialog } from './workspace-create-dialog';
+import { WorkspaceClockDialog } from './workspace-clock-dialog';
+import { WorkspaceInviteDialog } from './workspace-invite-dialog';
+import { WorkspaceMembersDialog } from './workspace-members-dialog';
 
-// ⌘K 面板（cmdk）不在首屏关键路径：按需加载，避免所有主页面首载多打包一个弹层依赖
 const CommandPalette = dynamic(() => import('./command-palette').then((mod) => mod.CommandPalette), {
   ssr: false,
 });
@@ -23,44 +30,113 @@ export interface Me {
   name: string | null;
 }
 
-/**
- * 应用壳：登录守卫（Supabase 模式）+ 侧边栏 + ⌘K 命令面板。
- *
- * 关键约束：children（页面内容）必须无条件渲染——/me 只影响侧边栏用户区，
- * 不能像旧实现那样在 isLoading 时整页返回加载态（否则首屏内容被 /me 串行阻塞）。
- */
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const [navigationOpen, setNavigationOpen] = useState(false);
+async function loadAppContext(signal: AbortSignal) {
+  const me = await api<Me>('/me', { signal });
+  const workspaces = await api<WorkspaceSummary[]>('/workspaces', { signal, expectedProfileId: me.id });
+  signal.throwIfAborted();
+  const { workspace: active, redirecting } = restoreWorkspace(me.id, workspaces);
+  if (!redirecting) bindApiWorkspace({ profileId: me.id, workspaceId: active?.id ?? null });
+  return { me, workspaces, active, redirecting };
+}
 
-  const meQuery = useQuery({
-    queryKey: queryKeys.me,
-    queryFn: () => api<Me>('/me'),
+function useAuthBoundary(profileId: string | undefined) {
+  useEffect(() => {
+    const reload = () => window.location.reload();
+    const login = () => window.location.replace('/login');
+    const refreshRestoredPage = (event: PageTransitionEvent) => {
+      if (event.persisted) reload();
+    };
+    window.addEventListener('pageshow', refreshRestoredPage);
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, login);
+    window.addEventListener(AUTH_IDENTITY_CHANGED_EVENT, reload);
+
+    let unsubscribe: (() => void) | undefined;
+    let disposed = false;
+    if (isSupabaseConfigured && profileId) {
+      void getSupabaseBrowserClient().then((client) => {
+        if (disposed || !client) return;
+        const { data } = client.auth.onAuthStateChange((event, session) => {
+          if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && !session)) login();
+          else if (session && session.user.id !== profileId) reload();
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      });
+    }
+
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+      window.removeEventListener('pageshow', refreshRestoredPage);
+      window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, login);
+      window.removeEventListener(AUTH_IDENTITY_CHANGED_EVENT, reload);
+    };
+  }, [profileId]);
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [clockOpen, setClockOpen] = useState(false);
+  const context = useQuery({
+    queryKey: queryKeys.appContext,
+    queryFn: ({ signal }) => loadAppContext(signal),
+    staleTime: Infinity,
     retry: false,
   });
+  const data = context.data;
+  useAuthBoundary(data?.me.id);
 
-  useEffect(() => {
-    function goLogin() {
-      if (isSupabaseConfigured) router.replace('/login');
-    }
-    // 任意 API 请求收到 401 时由 api-client 广播，这里统一走客户端路由跳转
-    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, goLogin);
-    return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, goLogin);
-  }, [router]);
+  if (context.isPending || data?.redirecting) {
+    return <main aria-busy="true" aria-label="正在加载工作区"><PageLoading /></main>;
+  }
+  if (context.isError) {
+    return (
+      <main>
+        <ErrorState
+          title="工作区加载失败"
+          message={context.error.message}
+          onRetry={() => void context.refetch()}
+          retrying={context.isFetching}
+        />
+      </main>
+    );
+  }
+  if (!data?.active) {
+    return (
+      <main className="flex flex-col items-center">
+        <ErrorState title="暂无可用工作区" message="请联系管理员邀请您加入。" />
+        <Button asChild variant="outline"><a href="/join">接受工作区邀请</a></Button>
+      </main>
+    );
+  }
 
-  useEffect(() => {
-    // Supabase 模式下 /me 返回 401 说明会话无效，回登录页；本地演示直通模式不会出现 401
-    if (meQuery.error instanceof ApiError && meQuery.error.status === 401 && isSupabaseConfigured) {
-      router.replace('/login');
-    }
-  }, [meQuery.error, router]);
-
+  const { me, workspaces, active } = data;
   const navigation = (
     <Sidebar
-      me={meQuery.data ?? null}
-      isLoading={meQuery.isPending}
-      isError={Boolean(meQuery.error)}
-      onRetry={() => void meQuery.refetch()}
+      me={me}
+      workspaces={workspaces}
+      active={active}
+      onSwitch={(workspaceId) => {
+        if (workspaceId !== active.id) switchWorkspaceDocument(me.id, workspaceId);
+      }}
+      onCreate={() => {
+        setNavigationOpen(false);
+        setCreateOpen(true);
+      }}
+      onInvite={() => {
+        setNavigationOpen(false);
+        setInviteOpen(true);
+      }}
+      onManageMembers={() => {
+        setNavigationOpen(false);
+        setMembersOpen(true);
+      }}
+      onManageClock={() => {
+        setNavigationOpen(false);
+        setClockOpen(true);
+      }}
     />
   );
 
@@ -82,6 +158,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
       <main id="workspace-content" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</main>
       <CommandPalette />
+      {createOpen && (
+        <WorkspaceCreateDialog
+          onClose={() => setCreateOpen(false)}
+          onCreated={(id) => switchWorkspaceDocument(me.id, id)}
+        />
+      )}
+      {inviteOpen && <WorkspaceInviteDialog onClose={() => setInviteOpen(false)} />}
+      {membersOpen && <WorkspaceMembersDialog onClose={() => setMembersOpen(false)} />}
+      {clockOpen && <WorkspaceClockDialog initial={active.timeZone} onClose={() => setClockOpen(false)} />}
     </div>
   );
 }

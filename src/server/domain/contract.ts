@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_WORKSPACE_TIME_ZONE, workspaceBusinessDate } from './workspace-clock';
 
 export const CONTRACT_SIGN_ROLES = ['owner', 'admin'] as const;
 export const CONTRACT_STATUS_LABELS = {
@@ -11,7 +12,7 @@ export const CONTRACT_STATUS_LABELS = {
 export const CONTRACT_SORT_FIELDS = ['number', 'name', 'annualFee', 'endsOn', 'createdAt'] as const;
 
 const date = z.iso.date('请输入有效日期').refine((value) => !value.startsWith('0000'), '请输入有效日期');
-const contractFields = z.strictObject({
+export const contractFields = z.strictObject({
   number: z.string().trim().min(1, '请输入合同编号').max(80, '合同编号最多 80 字'),
   name: z.string().trim().min(1, '请输入合同名称').max(160, '合同名称最多 160 字'),
   companyId: z.guid('请选择客户公司'),
@@ -63,11 +64,8 @@ export function signingIssue(
 
 export type ContractStatus = keyof typeof CONTRACT_STATUS_LABELS;
 
-/** 台账使用中国标准时间的业务日，同一次列表读取中的合同共享同一日期。 */
 export function contractBusinessDay(now = new Date()): string {
-  // The process timezone can differ between the local server and the deployed runtime.
-  const localDate = new Date(now.getTime() + 8 * 60 * 60 * 1000);
-  return localDate.toISOString().slice(0, 10);
+  return workspaceBusinessDate(DEFAULT_WORKSPACE_TIME_ZONE, now);
 }
 
 export function contractStatus(
@@ -79,3 +77,8 @@ export function contractStatus(
   if (endsOn && today > endsOn) return 'expired';
   return 'active';
 }
+
+export const contractApprovalSchema = contractUpdateSchema.pick({ revision: true }).extend({
+  evidence: z.string().trim().min(1, '请输入批准依据').max(1000, '批准依据最多 1000 字'),
+});
+export type ContractApprovalInput = z.infer<typeof contractApprovalSchema>;

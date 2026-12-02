@@ -78,7 +78,7 @@ emails       出站/入站邮件（direction/status/providerMessageId + 多态�
 - **删除策略**：实体删除时由 Service 在同一事务中清理其备注、任务、收藏和邮件，并写入 `deleted` 事件。既有 `activities` 记录随历史保留。
 - **预留演进（Attio 式路径）**：核心实体带 `customFields jsonb`，P2 再引入字段元数据表。
 - 管道阶段 `pipeline_stages` 为数据而非枚举（Twenty 同款思路），看板列由该表驱动。
-- **多租户边界**：9 张业务表带 `workspaceId`（迁移 `002_workspaces.sql` 建表 + 回填默认工作区）；业务查询与写入使用当前 `workspaceId`，跨租户 `GET /:id` 返回 404，无成员关系的用户访问业务端点返回 403。迁移 `003_workspace_relationships.sql` 为联系人到公司以及商机到公司、联系人和阶段的四组引用增加同工作区复合外键。`favorites` 同时保留 `userId`（用户偏好）。成员管理/邀请 UI、记录级权限、RLS 仍未实现（Roadmap）。
+- **多租户边界**：9 张业务表带 `workspaceId`（迁移 `002_workspaces.sql` 建表 + 回填默认工作区）；业务查询与写入使用当前 `workspaceId`，跨租户 `GET /:id` 返回 404，无成员关系的用户访问业务端点返回 403。迁移 `003_workspace_relationships.sql` 为联系人到公司以及商机到公司、联系人和阶段的四组引用增加同工作区复合外键。`favorites` 同时保留 `userId`（用户偏好）。已有切换、邀请和离职移交入口；完整角色管理、记录级权限与 RLS 尚未完成。
 
 ## 4. 认证与权限
 
@@ -87,7 +87,7 @@ emails       出站/入站邮件（direction/status/providerMessageId + 多态�
 - **开发直通**：Supabase Auth 未配置时，`APP_ENV=development` 使用固定开发用户。未设置 `APP_ENV` 时，`NODE_ENV=development` 也启用此行为。生产环境设置 `ALLOW_DEV_BYPASS=true` 会拒绝请求。
 - **注册默认关闭**（`ALLOW_SIGNUP` 默认 false）：Supabase 认证成功但本地 `profiles` 无记录的新用户返回 403；演示环境只保留登录。
 - **workspace 请求链路**：`JWT`（authMiddleware 校验 Supabase token → 同步 `profiles` 行）→ `membership`（按 userId 查 workspaces/memberships）→ workspace 上下文（`X-Workspace-Id` 指定；缺省取当前用户首个 membership；header 指向非本人 workspace → 403）→ service 层 scoped 查询（所有 where 强制 `workspaceId`）。`GET /api/workspaces` 返回可访问工作区与角色；`POST /api/workspaces` 创建并自动种 7 个默认管道阶段。
-- **角色（最小闸门）**：owner/admin/member；member 不可删除公司/联系人/商机、不可创建工作区（403），其余写操作允许。邀请流、成员管理 UI、记录级权限、RLS 未实现（Roadmap）。
+- **角色（最小闸门）**：owner/admin/member；member 不可删除公司/联系人/商机、不可创建工作区（403），其余写操作允许。工作区切换、邀请及离职移交已有入口；完整角色管理、记录级权限与 RLS 尚未完成。
 
 ## 5. 前端关键实现
 
@@ -97,7 +97,7 @@ emails       出站/入站邮件（direction/status/providerMessageId + 多态�
 | 表格增强 | 列显隐（前端偏好）/ 行密度切换 / 行键盘可达 | 已实现 |
 | 表格增强（二期） | 列宽拖拽 / 多条件筛选 / 批量选择 / 视图保存 | 未实现（Roadmap） |
 | 工作区 | 成员关系与角色授权、业务查询按工作区过滤、关键业务引用使用复合外键 | 已实现（API 与数据库约束） |
-| 工作区 UI | 工作区切换器 / 成员页 / 邀请流 / 角色管理 | 未实现 |
+| 工作区 UI | 切换、邀请链接、成员离职移交 | 本地实现；完整角色管理及外部认证待验证 |
 | 看板 | dnd-kit 拖拽换列 → 乐观更新 + API 回写 + 失败回滚 | 已实现 |
 | 命令面板 | cmdk（⌘K：全局搜索 + 快速跳转） | 已实现 |
 | 仪表盘 | 阶段金额、月度新增、关键指标、重点商机、赢单率、进行中阶段存量、平均阶段停留时长、平均成交周期、输单原因 | 已实现，口径见 [指标定义](04-business-flows.md#三复盘指标定义与代码一致) |
@@ -115,7 +115,7 @@ emails       出站/入站邮件（direction/status/providerMessageId + 多态�
 ## 7. 已知限制与演进项
 
 - **迁移流程**：所有环境禁用 `synchronize`；开发、生产和 CI 均走 `pnpm db:migrate`，按文件名顺序执行 `001_init.sql → 002_workspaces.sql → …`（幂等，执行记录在 `schema_migrations`，旧库须先逐文件核对后使用 `--baseline-through=<已核对的最后一个迁移文件>` 登记，之后正常迁移）。迁移文件由本地库 `pg_dump --schema-only` 生成，不得手改生产库。
-- **多租户边界**：应用层根据成员关系授权并限定查询工作区，关键业务引用受数据库复合外键约束。**当前未启用 RLS**。成员管理/邀请/角色管理 UI、记录级权限未完成；唯一性仍是全局约束（`people.email` 等的 workspace 级唯一索引待随字段引擎一起做）。
+- **多租户边界**：应用层根据成员关系授权并限定查询工作区，关键业务引用受数据库复合外键约束。**当前未启用 RLS**。完整角色管理 UI、记录级权限未完成；唯一性仍是全局约束（`people.email` 等的 workspace 级唯一索引待随字段引擎一起做）。
 - **删除审计（已实现）**：删除在事务内级联清理备注/任务/收藏/邮件，并写 `deleted` 审计事件（含级联影响范围）；时间线仍保留历史。
 - **customFields 仅在 DB 层预留**：API schema 未暴露（P2 引入字段元数据表时再开放）。
 - **认证校验为每请求远程 getUser**：Supabase 场景每请求多一次 RTT；可换 JWKS 本地验签（已预留切换点）。

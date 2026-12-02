@@ -16,6 +16,7 @@ import { contractsRouter } from './routes/contracts';
 import { dashboardRouter } from './routes/dashboard';
 import { emailsRouter } from './routes/emails';
 import { favoritesRouter } from './routes/favorites';
+import { leadsRouter } from './routes/leads';
 import { meRouter } from './routes/me';
 import { notesRouter } from './routes/notes';
 import { opportunitiesRouter } from './routes/opportunities';
@@ -24,6 +25,7 @@ import { pipelineRouter } from './routes/pipeline';
 import { searchRouter } from './routes/search';
 import { tasksRouter } from './routes/tasks';
 import { webhooksRouter } from './routes/webhooks';
+import { workspaceInvitationsRouter } from './routes/workspace-invitations';
 import { workspacesRouter } from './routes/workspaces';
 
 const app = new Hono<ApiEnv>().basePath('/api');
@@ -55,6 +57,10 @@ app.get('/ready', async (c) => {
 app.use('*', requestLogMiddleware());
 app.use('*', requestBodyLimitMiddleware());
 app.use('*', rateLimitMiddleware());
+app.use('*', async (c, next) => {
+  c.header('Cache-Control', 'private, no-store');
+  await next();
+});
 
 // 每请求数据源（Workers 每请求建/销毁，Node 单例复用）+ 认证（webhooks 由各自密钥保护）
 app.use('*', async (c, next) => {
@@ -96,9 +102,11 @@ app.notFound((c) => c.json({ error: '接口不存在' }, 404));
 
 app.route('/me', meRouter);
 app.route('/workspaces', workspacesRouter);
+app.route('/workspace-invitations', workspaceInvitationsRouter);
 app.route('/companies', companiesRouter);
 app.route('/contracts', contractsRouter);
 app.route('/people', peopleRouter);
+app.route('/leads', leadsRouter);
 app.route('/opportunities', opportunitiesRouter);
 app.route('/pipeline-stages', pipelineRouter);
 app.route('/notes', notesRouter);

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { EmptyState } from '@/components/common/empty-state';
+import { EventList } from '@/components/common/event-list';
 import { ErrorState } from '@/components/common/error-state';
 import { api, buildQuery } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
@@ -58,20 +59,11 @@ export function RecordTimeline({ targetType, targetId }: { targetType: TargetTyp
           className="py-4"
         />
       )}
-      <div className="space-y-0">
-        {activitiesQuery.data?.map((activity) => {
+      <EventList items={(activitiesQuery.data ?? []).map((activity) => {
           const { Icon, className } = ACTIVITY_ICON[activity.type] ?? ACTIVITY_ICON.updated;
-          return (
-            <div key={activity.id} className="flex items-start gap-2.5 py-1.5">
-              <Icon className={`mt-0.5 size-3.5 shrink-0 ${className}`} aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm leading-snug">{activity.title}</p>
-                <p className="text-xs text-muted-foreground-weak">{formatRelative(activity.createdAt)}</p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+          return { id: activity.id, title: activity.title, time: formatRelative(activity.createdAt),
+            icon: <Icon className={`mt-0.5 size-3.5 shrink-0 ${className}`} aria-hidden="true" /> };
+        })} />
     </RecordSection>
   );
 }

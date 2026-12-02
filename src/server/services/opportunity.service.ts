@@ -1,14 +1,18 @@
 import type { DbExecutor } from '../db/executor';
 import { repository, withTransaction } from '../db/executor';
 import { DEFAULT_LOST_REASON, type LostReason } from '../domain/lost-reasons';
+import { DealDiscovery } from '../entities/deal-discovery';
 import { Email } from '../entities/email';
 import { Favorite } from '../entities/favorite';
+import { Lead } from '../entities/lead';
 import { Note } from '../entities/note';
 import { Opportunity } from '../entities/opportunity';
 import { PipelineStage } from '../entities/pipeline-stage';
 import { Task } from '../entities/task';
 import { AppError } from '../errors';
 import { logActivity } from './activity.service';
+import { assertPilotReadyForWin } from './deal-discovery.service';
+import { salesLinkForOpportunity } from './contract-sales-store';
 import { requireTargetInWorkspace } from './tenant';
 
 export const OPPORTUNITY_SORT_FIELDS = [
@@ -24,7 +28,7 @@ export type OpportunitySortField = (typeof OPPORTUNITY_SORT_FIELDS)[number];
 type Nullable<T> = { [K in keyof T]?: T[K] | null };
 
 /** 服务端维护字段：不接受客户端直接写（由阶段流转逻辑计算） */
-const MANAGED_FIELDS = new Set(['closedAt', 'stageEnteredAt', 'lostReason', 'workspaceId']);
+const MANAGED_FIELDS = new Set(['closedAt', 'stageEnteredAt', 'lostReason', 'workspaceId', 'ownerId']);
 
 export interface ListParams {
   search?: string;
@@ -72,13 +76,21 @@ export async function getOpportunity(
   db: DbExecutor,
   workspaceId: string,
   id: string,
-): Promise<Opportunity> {
+) {
   const opportunity = await repository(db, Opportunity).findOne({
     where: { id, workspaceId },
-    relations: { stage: true, company: true, contact: true },
+    relations: { stage: true, company: true, contact: true, owner: true },
   });
   if (!opportunity) throw AppError.notFound('商机不存在');
-  return opportunity;
+  const sourceLead = await repository(db, Lead).findOne({
+    where: { workspaceId, opportunityId: id },
+    select: { id: true, title: true },
+  });
+  const discovery = await repository(db, DealDiscovery).findOne({
+    where: { workspaceId, opportunityId: id },
+    select: { nextDecision: true, nextDecisionOn: true },
+  });
+  return { ...opportunity, sourceLead, discovery };
 }
 
 async function requireStage(
@@ -158,10 +170,15 @@ export async function updateOpportunity(
   id: string,
   dto: Nullable<Opportunity>,
   actorId: string,
+  { lifecycleTransition = false }: { lifecycleTransition?: boolean } = {},
 ): Promise<Opportunity> {
   return withTransaction(db, async (em) => {
     const repo = repository(em, Opportunity);
-    const opportunity = await repo.findOne({ where: { id, workspaceId }, relations: { stage: true } });
+    const opportunity = await repo.createQueryBuilder('opportunity')
+      .innerJoinAndSelect('opportunity.stage', 'stage')
+      .where('opportunity.id = :id AND opportunity.workspaceId = :workspaceId', { id, workspaceId })
+      .setLock('pessimistic_write', undefined, ['opportunity'])
+      .getOne();
     if (!opportunity) throw AppError.notFound('商机不存在');
     await validateOpportunityLinks(em, workspaceId, dto);
 
@@ -170,6 +187,13 @@ export async function updateOpportunity(
     const stageChanged = Boolean(dto.stageId && dto.stageId !== opportunity.stageId);
     let toStage: PipelineStage | null = null;
     if (stageChanged) toStage = await requireStage(em, workspaceId, nextStageId);
+    const changesCompany = 'companyId' in dto && (dto.companyId ?? null) !== opportunity.companyId;
+    const changesTerminalStage = stageChanged && (previousStage.isWon || previousStage.isLost || toStage?.isWon || toStage?.isLost);
+    if (!lifecycleTransition && (changesCompany || changesTerminalStage || dto.lostReason != null) &&
+        await salesLinkForOpportunity(em, workspaceId, id)) {
+      throw new AppError(409, '续约或扩容的客户及成交结果请在原合同的履约页办理');
+    }
+    if (toStage?.isWon) await assertPilotReadyForWin(em, workspaceId, opportunity.id);
 
     const otherKeys = Object.keys(dto).filter(
       (key) =>
@@ -191,6 +215,8 @@ export async function updateOpportunity(
       delete patch.lostReason;
     }
     Object.assign(opportunity, patch);
+    // 负责人由线索移交事务维护；通用编辑可能拿着较早读取的负责人。
+    delete (opportunity as Partial<Opportunity>).ownerId;
     const saved = await repo.save(opportunity);
 
     if (stageChanged && toStage) {

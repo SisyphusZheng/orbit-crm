@@ -30,6 +30,14 @@ const allowSignup = process.env.NEXT_PUBLIC_ALLOW_SIGNUP === 'true';
 
 export default function LoginPage() {
   const router = useRouter();
+  function continueToApp() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('next') === '/join') {
+      window.location.replace(`/join${url.hash}`);
+      return;
+    }
+    router.push('/dashboard');
+  }
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
@@ -57,7 +65,7 @@ export default function LoginPage() {
         toast.success('注册成功，请查收确认邮件后登录');
         return;
       }
-      router.push('/dashboard');
+      continueToApp();
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : '登录失败，请重试');
@@ -79,7 +87,7 @@ export default function LoginPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button className="w-full" onClick={() => router.push('/dashboard')}>
+            <Button className="w-full" onClick={continueToApp}>
               进入演示工作区
             </Button>
           </CardContent>

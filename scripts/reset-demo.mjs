@@ -86,8 +86,12 @@ async function main() {
 
     const ids = await readWorkspaceIds(client);
     const workspaceIds = [ids.exists.default ? ids.defaultId : null, ids.exists.empty ? ids.emptyId : null].filter(Boolean);
-    const contractTable = await client.query("SELECT to_regclass('public.contracts') AS name");
-    const tables = contractTable.rows[0].name ? ['contracts', ...truncateTables] : truncateTables;
+    const optionalTables = [];
+    for (const table of ['delivery_risk_followups', 'delivery_usage_signals', 'contract_scope_changes', 'ai_suggestion_events', 'ai_suggestions', 'procurement_roles', 'deal_discovery', 'delivery_projects', 'contract_handoffs', 'contract_term_approvals', 'contract_sales', 'leads', 'contracts']) {
+      const result = await client.query('SELECT to_regclass($1) AS name', [`public.${table}`]);
+      if (result.rows[0].name) optionalTables.push(table);
+    }
+    const tables = [...optionalTables, ...truncateTables];
     const total = await printTableCounts(client, tables, { title: '两个演示工作区将删除的行：', workspaceIds });
     console.log(`合计 ${total} 行；其他工作区保留。`);
 

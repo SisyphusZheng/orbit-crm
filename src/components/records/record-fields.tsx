@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { RecordLinkChip } from '@/components/records/record-links';
 import { StageChip } from '@/components/records/stage-chip';
 import { formatAmount, formatDate, formatRelative } from '@/lib/format';
@@ -67,6 +68,27 @@ function fieldsOf(record: AnyRecord, targetType: TargetType): Field[] {
     { label: '预计成交', value: formatDate(opportunity.expectedCloseDate) },
     { label: '创建于', value: formatRelative(opportunity.createdAt) },
   ];
+  if (opportunity.owner) {
+    fields.push({ label: '负责人', value: opportunity.owner.name ?? opportunity.owner.email });
+  }
+  if (opportunity.sourceLead) {
+    fields.push({
+      label: '来源线索',
+      value: <Link className="text-primary underline hover:no-underline" href={`/leads?record=${opportunity.sourceLead.id}`}>
+        {opportunity.sourceLead.title}
+      </Link>,
+    });
+  }
+  fields.push({
+    label: '需求与试点',
+    value: <Link className="text-primary underline hover:no-underline" href={`/deals/${opportunity.id}/discovery`}>查看采购角色与试点</Link>,
+  });
+  if (opportunity.discovery?.nextDecision) {
+    fields.push({
+      label: '下一决策',
+      value: [opportunity.discovery.nextDecision, opportunity.discovery.nextDecisionOn].filter(Boolean).join(' · '),
+    });
+  }
   if (opportunity.lostReason) {
     fields.push({ label: '输单原因', value: lostReasonLabel(opportunity.lostReason) });
   }

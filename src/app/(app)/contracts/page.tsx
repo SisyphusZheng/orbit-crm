@@ -1,10 +1,12 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { FileText, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { ContractDraftDialog } from '@/components/contracts/contract-draft-dialog';
 import { ContractStatusBadge, formatContractFee, type ContractSummary } from '@/components/contracts/contract-record';
 import { ContractSheet } from '@/components/contracts/contract-sheet';
@@ -13,7 +15,7 @@ import { PageContainer } from '@/components/layout/page-container';
 import { PageHeader } from '@/components/layout/page-header';
 import { PageLoading } from '@/components/layout/page-loading';
 import { Button } from '@/components/ui/button';
-import { api, buildQuery } from '@/lib/api-client';
+import { api, buildQuery, jsonBody } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import type { Paginated } from '@/lib/types';
@@ -52,9 +54,12 @@ export default function ContractsPage() {
 
 function ContractsContent() {
   const router = useRouter();
+  const client = useQueryClient();
   const pathname = usePathname();
   const params = useSearchParams();
   const recordId = params.get('record');
+  const companyId = params.get('companyId');
+  const renewalDue = params.get('renewalDue') === '1' ? '1' : undefined;
   const [page, setPage] = useState(1);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [searchInput, setSearchInput] = useState('');
@@ -74,25 +79,58 @@ function ContractsContent() {
   }, [searchInput, search]);
 
   const list = useQuery({
-    queryKey: queryKeys.contracts.list(page, search, sortBy, order),
-    queryFn: ({ signal }) => api<Paginated<ContractSummary>>(
-      `/contracts${buildQuery({ page, pageSize: PAGE_SIZE, search, sortBy, order })}`,
+    queryKey: queryKeys.contracts.list(page, search, sortBy, order, companyId, renewalDue),
+    queryFn: ({ signal }) => api<Paginated<ContractSummary> & { canBackfill: boolean }>(
+      `/contracts${buildQuery({ page, pageSize: PAGE_SIZE, search, sortBy, order, companyId, renewalDue })}`,
       { signal },
     ),
   });
 
+  const backfill = useMutation({
+    mutationFn: () => api<{ results: { contractId: string }[]; remaining: number }>('/contracts/renewal-due/run', {
+      method: 'POST',
+      ...jsonBody({ companyId: companyId ?? undefined, search }),
+    }),
+    onSuccess: async ({ results, remaining }) => {
+      setPage(1);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.contracts.all }),
+        client.invalidateQueries({ queryKey: queryKeys.deals.all }),
+        client.invalidateQueries({ queryKey: queryKeys.dashboard }),
+      ]);
+      toast.success(remaining ? `已补跑 ${results.length} 份合同，剩余 ${remaining} 份待处理` : `已补跑 ${results.length} 份合同`);
+    },
+  });
+
   function openRecord(id: string | null) {
-    router.replace(id ? `${pathname}${buildQuery({ record: id })}` : pathname, { scroll: false });
+    router.replace(`${pathname}${buildQuery({ record: id, companyId, renewalDue })}`, { scroll: false });
   }
 
   return (
     <PageContainer>
       <PageHeader
         title="合同台账"
-        description="登记合同、签署凭据与履约期限"
+        description={renewalDue ? '显示进入到期前 90 天窗口且尚未生成续约商机的已签合同。' : '登记合同、签署凭据与履约期限'}
         icon={FileText}
-        actions={<Button onClick={() => setCreating(true)}><Plus aria-hidden="true" />新建合同</Button>}
+        actions={<>
+          <Button variant="outline" asChild>
+            <Link href={`/contracts${buildQuery({ companyId, renewalDue: renewalDue ? undefined : '1' })}`}>
+              {renewalDue ? '返回合同台账' : '待生成续约'}
+            </Link>
+          </Button>
+          {companyId && <>
+            <Button variant="outline" asChild><Link href={`/companies?record=${companyId}`}>回到客户</Link></Button>
+            <Button variant="outline" asChild><Link href="/contracts">全部合同</Link></Button>
+          </>}
+          {renewalDue && list.data?.canBackfill && list.data.total > 0 && (
+            <Button onClick={() => backfill.mutate()} disabled={backfill.isPending || searchInput.trim() !== search}>
+              {backfill.isPending ? '正在补跑…' : '补跑续约商机'}
+            </Button>
+          )}
+          <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" />新建合同</Button>
+        </>}
       />
+      {backfill.isError && <p role="alert" className="text-sm text-destructive">{backfill.error.message}</p>}
       <DataTable
         columns={columns}
         data={list.data?.items ?? []}

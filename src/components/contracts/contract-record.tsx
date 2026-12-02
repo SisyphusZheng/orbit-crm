@@ -1,4 +1,5 @@
-import { StatusBadge } from '@/components/common/status-badge';
+import type { getTermApproval } from '@/server/services/contract-approval.service';
+import { Badge } from '@/components/ui/badge';
 import { CONTRACT_STATUS_LABELS, type ContractStatus } from '@/server/domain/contract';
 
 export interface ContractLink {
@@ -24,7 +25,12 @@ export interface ContractDetail extends ContractSummary {
   signedOn: string | null;
   signingEvidence: string | null;
   revision: number;
+  today: string;
   canSign: boolean;
+  canApproveTerms: boolean;
+  approval: Awaited<ReturnType<typeof getTermApproval>>;
+  saleDeclined: boolean;
+  originalContractId: string | null;
 }
 
 const feeFormat = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
@@ -35,6 +41,6 @@ export function formatContractFee(fee: string | null) {
 
 export function ContractStatusBadge({ status }: { status: ContractStatus }) {
   return (
-    <StatusBadge variant={status === 'active' ? 'secondary' : 'outline'} label={CONTRACT_STATUS_LABELS[status]} />
+    <Badge variant={status === 'active' ? 'secondary' : 'outline'}>{CONTRACT_STATUS_LABELS[status]}</Badge>
   );
 }

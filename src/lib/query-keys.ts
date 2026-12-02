@@ -10,7 +10,7 @@ import type { TargetType } from './types';
  * ['deals'] 开头的列表/看板/表格查询。
  */
 export const queryKeys = {
-  me: ['me'] as const,
+  appContext: ['app-context'] as const,
   favorites: ['favorites'] as const,
   dashboard: ['dashboard'] as const,
   pipelineStages: ['pipeline-stages'] as const,
@@ -21,28 +21,44 @@ export const queryKeys = {
     list: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc') =>
       ['companies', page, search, sortBy ?? null, order ?? null] as const,
     select: ['companies', 'all-for-select'] as const,
-    contractOptions: (page: number, search: string) => ['companies', 'contract-options', page, search] as const,
+    relationOptions: (page: number, search: string) => ['companies', 'relation-options', page, search] as const,
   },
   people: {
     all: ['people'] as const,
     list: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc') =>
       ['people', page, search, sortBy ?? null, order ?? null] as const,
     select: ['people', 'all-for-select'] as const,
+    companyOptions: (companyId: string | undefined, page: number, search: string) =>
+      ['people', 'relation-options', companyId ?? null, page, search] as const,
   },
   deals: {
     all: ['deals'] as const,
+    discovery: (id: string) => ['deals', 'discovery', id] as const,
     companyOptions: (companyId: string | undefined, page: number, search: string) =>
-      ['deals', 'contract-options', companyId ?? null, page, search] as const,
+      ['deals', 'relation-options', companyId ?? null, page, search] as const,
+    suggestions: (id: string) => ['deals', 'minutes-suggestions', id] as const,
+    suggestion: (id: string, suggestionId: string) => ['deals', 'minutes-suggestions', id, suggestionId] as const,
     kanban: ['deals', 'kanban'] as const,
     table: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc') =>
       ['deals', 'table', page, search, sortBy ?? null, order ?? null] as const,
   },
   contracts: {
     all: ['contracts'] as const,
-    list: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc') =>
-      ['contracts', 'list', page, search, sortBy ?? null, order ?? null] as const,
+    list: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc', companyId?: string | null, renewalDue?: string) =>
+      ['contracts', 'list', page, search, sortBy ?? null, order ?? null, companyId ?? null, renewalDue ?? null] as const,
+    lifecycle: (id: string) => ['contracts', 'lifecycle', id] as const,
+    operations: (id: string) => ['contracts', 'operations', id] as const,
+    commercial: (id: string, asOf: string) => ['contracts', 'commercial', id, asOf] as const,
+    account: (id: string, asOf: string) => ['contracts', 'account', id, asOf] as const,
     detail: (id: string) => ['contracts', 'detail', id] as const,
   },
+  leads: {
+    all: ['leads'] as const,
+    list: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc', status?: string) =>
+      ['leads', 'list', page, search, sortBy ?? null, order ?? null, status ?? null] as const,
+    detail: (id: string) => ['leads', 'detail', id] as const,
+  },
+  workspaceMembers: ['workspace-members'] as const,
   tasks: {
     all: ['tasks'] as const,
     page: (status: 'open' | 'done') => ['tasks', 'page', status] as const,

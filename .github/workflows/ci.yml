@@ -107,8 +107,13 @@ jobs:
       - name: Verify browser flow and tenant isolation
         env:
           APP_ENV: development
+          RATE_LIMIT_PER_MIN: "3000" # 同一 localhost 在连续验收中会发起数百请求
+          ORBIT_LOCAL_AI_URL: http://127.0.0.1:40123/v1/chat/completions
+          ORBIT_LOCAL_AI_MODEL: test-model
+          MOCK_MODEL_PORT: "40123"
           BASE_URL: http://127.0.0.1:3000
           CRM_E2E_TRACE: ${{ runner.temp }}/orbit-e2e-trace.zip
+          CRM_LIFECYCLE_TRACE: ${{ runner.temp }}/orbit-lifecycle-trace.zip
         run: |
           pnpm start --hostname 127.0.0.1 > "$RUNNER_TEMP/orbit-next.log" 2>&1 &
           server_pid=$!
@@ -116,6 +121,19 @@ jobs:
           pnpm verify:deal-flow
           pnpm verify:tenancy --strict
           pnpm verify:contracts
+          pnpm verify:workspace
+          pnpm verify:leads
+          pnpm verify:lead-nurture
+          pnpm verify:workspace-clock
+          pnpm verify:discovery
+          pnpm verify:invitations
+          node scripts/verify-lifecycle.mjs > "$RUNNER_TEMP/lifecycle-fixture.json"
+          LIFECYCLE_FIXTURE_PATH="$RUNNER_TEMP/lifecycle-fixture.json" pnpm verify:ai
+          LIFECYCLE_FIXTURE_PATH="$RUNNER_TEMP/lifecycle-fixture.json" pnpm verify:lifecycle-operations
+          pnpm verify:offboarding
+          pnpm verify:journey
+          pnpm demo:journey --reset
+          pnpm demo:journey --reset
 
       - name: Upload browser diagnostics
         if: failure()
@@ -124,4 +142,5 @@ jobs:
           name: orbit-browser-diagnostics
           path: |
             ${{ runner.temp }}/orbit-e2e-trace.zip
+            ${{ runner.temp }}/orbit-lifecycle-trace.zip
             ${{ runner.temp }}/orbit-next.log

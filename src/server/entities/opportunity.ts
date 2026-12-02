@@ -12,11 +12,18 @@ import {
 } from 'typeorm';
 import type { LostReason } from '../domain/lost-reasons';
 import { Company } from './company';
+import { Membership } from './membership';
 import { Person } from './person';
 import { PipelineStage } from './pipeline-stage';
+import { Profile } from './profile';
 
 @Entity('opportunities')
 @Unique('UQ_opportunities_workspace_id_company', ['workspaceId', 'id', 'companyId'])
+@Unique('UQ_opportunities_workspace_id', ['workspaceId', 'id'])
+@Index('IDX_opportunities_workspace_owner', ['ownerId', 'workspaceId'])
+@ForeignKey(() => Membership, ['ownerId', 'workspaceId'], ['userId', 'workspaceId'], {
+  name: 'FK_opportunities_workspace_owner',
+})
 // 公司/联系人被删除时，先由单列外键清空关联 ID，再检查工作区。
 @ForeignKey(() => Company, ['workspaceId', 'companyId'], ['workspaceId', 'id'], {
   name: 'FK_opportunities_workspace_company',
@@ -77,6 +84,13 @@ export class Opportunity {
   @ManyToOne(() => Person, (person) => person.opportunities, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'contactId' })
   contact: Person | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  ownerId: string | null;
+
+  @ManyToOne(() => Profile, { createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'ownerId' })
+  owner: Profile | null;
 
   @Column({ type: 'date', nullable: true, transformer: { to: (v: string | null) => v, from: (v: string | null) => v } })
   expectedCloseDate: string | null;

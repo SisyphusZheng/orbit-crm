@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CONTRACT_SORT_FIELDS } from '../domain/contract';
+import { LEAD_SORT_FIELDS, LEAD_STATUSES } from '../domain/lead';
 import { LOST_REASONS } from '../domain/lost-reasons';
 
 /**
@@ -35,6 +36,7 @@ const optionalDate = z
   .union([z.iso.date(), z.iso.datetime({ offset: true }), z.iso.datetime()])
   .optional()
   .nullable();
+const taskDate = optionalDate.refine((value) => !value?.startsWith('0000'), '请输入有效日期');
 
 function listQuery<T extends readonly [string, ...string[]]>(sortFields: T, maxPageSize = 100) {
   return z.object({
@@ -47,6 +49,12 @@ function listQuery<T extends readonly [string, ...string[]]>(sortFields: T, maxP
 }
 
 export const contractListQuerySchema = listQuery(CONTRACT_SORT_FIELDS).extend({
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  companyId: z.guid().optional(),
+  renewalDue: z.literal('1').optional(),
+});
+export const leadListQuerySchema = listQuery(LEAD_SORT_FIELDS).extend({
+  status: z.enum(Object.keys(LEAD_STATUSES) as (keyof typeof LEAD_STATUSES)[]).optional(),
   page: z.coerce.number().int().min(1).max(1_000_000).optional(),
 });
 
@@ -127,6 +135,7 @@ export const taskListQuerySchema = z
   .object({
     dueFrom: z.iso.datetime({ offset: true }).optional(),
     dueBefore: z.iso.datetime({ offset: true }).optional(),
+    due: z.enum(['today', 'overdue']).optional(),
     status: z.enum(['open', 'done']).optional(),
     targetType: targetTypeSchema.optional(),
     targetId: optionalUuid,
@@ -141,7 +150,7 @@ export const taskCreateSchema = z.object({
   body: optionalText,
   targetType: targetTypeSchema.optional().nullable(),
   targetId: optionalUuid,
-  dueAt: optionalDate,
+  dueAt: taskDate,
 }).refine((v) => Boolean(v.targetType) === Boolean(v.targetId), {
   message: 'targetType 与 targetId 必须成对出现',
 });
@@ -149,7 +158,7 @@ export const taskUpdateSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   body: optionalText,
   status: z.enum(['open', 'done']).optional(),
-  dueAt: optionalDate,
+  dueAt: taskDate,
 });
 
 // ---------- 时间线 / 收藏 / 搜索 ----------

@@ -2,10 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MoreHorizontal, Pencil, Star, Trash2, X } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
-import { DetailSheet } from '@/components/common/detail-sheet';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { api } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
 import { entityListKey, invalidateEntityWrite, queryKeys } from '@/lib/query-keys';
@@ -26,6 +26,7 @@ import { RecordFields } from './record-fields';
 import { TARGET_ICON } from './record-links';
 import { RecordNotes } from './record-notes';
 import { RecordRelated } from './record-related';
+import { RecordSection } from './record-section';
 import { RecordTasks } from './record-tasks';
 import { RecordTimeline } from './record-timeline';
 import { ENTITY_PATH, recordName, TARGET_LABEL, type AnyRecord } from './record-types';
@@ -101,7 +102,7 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
   });
 
   return (
-    <DetailSheet open={Boolean(targetId)} onClose={onClose}>
+    <Sheet open={Boolean(targetId)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
         <SheetHeader className="border-b px-4 py-3">
           <div className="group flex items-center gap-2">
@@ -187,6 +188,17 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
               <RecordFields detail={detail} targetType={targetType} />
               {/* 关联区块紧跟字段区：公司/联系人 ↔ 商机的链条就地可走 */}
               <RecordRelated detail={detail} targetType={targetType} />
+              {targetType === 'opportunity' && detail && (
+                <Button asChild variant="outline" size="sm"><Link href={`/deals/${id}/suggestions`}>纪要建议</Link></Button>
+              )}
+              {targetType === 'company' && detail && (
+                <RecordSection title="合同与续约">
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline" size="sm"><Link href={`/contracts?companyId=${id}`}>相关合同</Link></Button>
+                    <Button asChild variant="outline" size="sm"><Link href={`/companies/${id}/commercial`}>续约与扩容</Link></Button>
+                  </div>
+                </RecordSection>
+              )}
               {targetId ? (
                 <>
                   <RecordNotes targetType={targetType} targetId={targetId} />
@@ -217,6 +229,6 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
         loading={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
       />
-    </DetailSheet>
+    </Sheet>
   );
 }

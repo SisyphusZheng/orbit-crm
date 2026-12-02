@@ -1,27 +1,32 @@
 # Orbit CRM
 
-面向小型 B2B 销售团队的工作台，覆盖公司与联系人建档、商机流转、跟进记录与成交复盘。项目参考 [Twenty CRM](https://github.com/twentyhq/twenty) 的交互范式，使用 Next.js、React、Hono、TypeORM 与 PostgreSQL 独立实现。
+可二开的 B2B 全栈 Starter，以销售客户旅程为示例，覆盖线索认领与转化、商机推进、合同签署、实施交接、客户验收、价值回访及续约扩容。项目参考 [Twenty CRM](https://github.com/twentyhq/twenty) 的交互范式，使用 Next.js、React、Hono、TypeORM 与 PostgreSQL 独立实现。
 
-[67 秒演示视频](docs/demo/orbit-crm-demo.mp4) · [简历与面试材料](docs/05-portfolio.md) · [界面截图](docs/screenshots) · [架构说明](docs/02-architecture.md) · [Starter 扩展示例](docs/06-starter-extension.md)
+[客户旅程浏览器实录（73 秒，001–010 本地快照）](docs/demo/orbit-customer-journey.mp4) · [基础商机流程视频（旧版，67 秒）](docs/demo/orbit-crm-demo.mp4) · [简历与面试材料](docs/05-portfolio.md) · [界面截图](docs/screenshots) · [架构说明](docs/02-architecture.md) · [Starter 扩展示例](docs/06-starter-extension.md)
 
 ![Orbit CRM 仪表盘，使用虚构演示数据](docs/screenshots/01-dashboard.png)
 
-**工作区边界**由成员关系、角色检查和带工作区条件的业务查询实现。关键业务引用受同工作区复合外键约束。当前角色覆盖核心记录删除与工作区创建，团队邀请、成员管理界面和 Supabase RLS 仍在规划中。仓库提供用于演示和验证的虚构数据。
+**工作区边界**由成员关系、角色检查和带工作区条件的业务查询实现。关键业务引用受同工作区复合外键约束。支持工作区创建、切换和邀请链接；成员权限与业务数据按工作区检查。真实 Supabase 登录与邀请邮件送达尚待外部实测，Supabase RLS 和完整成员管理界面仍未完成。仓库提供用于演示和验证的虚构数据。
+
+工作区默认时区为 `Asia/Shanghai`，管理员可设置有效的 IANA 时区。任务与仪表盘的到期口径、合同和客户履约的业务日期、纪要日期及信号复查日期按工作区时区计算；纯日历日期保持原日期，带时刻的旧任务按工作区时区换算。使用信号的观测时间仍是实际时间点。
+
+本地全旅程的准备命令、演示角色与统计日口径见 [客户旅程演示](docs/06-starter-extension.md#本地客户旅程演示数据)。该流程会重置指定演示工作区。
 
 ## 功能总览
 
 | 模块 | 说明 |
 | --- | --- |
+| 线索与客户旅程 | 线索认领、移交、幂等转化；商机关联采购角色与有出处的需求；合同签署、交接退回/接单、上线、客户验收、价值回访、续约与独立扩容。 |
 | 公司 / 联系人 | 完整 CRUD，公司 1:N 联系人，联系人随公司联动 |
 | 商机管道 | 七阶段看板支持拖拽流转、乐观更新和失败回滚。看板加载最新 200 条，超出时显示总数，可切换到分页表格 |
 | 记录详情 | 右侧抽屉：字段网格 + 备注 + 任务 + 邮件 + **统一时间线**（所有变更落 `activities` 事件流） |
-| 任务 | 到期日、状态流转、独立任务与挂载任务两类 |
+| 任务 | 到期日、状态流转、独立任务与挂载任务两类；今天/逾期以工作区业务日计算 |
 | 邮件 | 出站经 Resend（未配置 key 时降级为落库模拟，不真实外发）；入站经 Cloudflare Email Worker 转发，按 SMTP 信封收件地址映射工作区，再匹配该工作区的发件人联系人；状态回调回写 delivered/bounced |
 | 仪表盘 | 工作区关键指标、阶段金额分布、近 6 个月趋势、重点商机；复盘包含赢单率、进行中阶段的商机存量分布、平均阶段停留时长、平均关闭周期和输单原因 |
 | ⌘K 命令面板 | 跨公司/联系人/商机全局搜索 + 页面跳转 |
 | 收藏 | 侧边栏直达；详情页 `?record=<id>` 进 URL，链接可分享 |
-| 工作区隔离 | 9 张业务表按 workspace 隔离（`workspaceId` + membership 校验）；请求头 `X-Workspace-Id` 指定工作区，缺省取当前用户首个 membership；跨租户访问 404 / 无成员 403；owner/admin/member 最小角色闸门（member 不可删除记录、不可建工作区）。**成员页/邀请 UI 未完成** |
-| 认证 | Supabase Auth（邮箱密码 + JWT 校验）；未配置时本地开发直通（仅非生产）。**最小多租户：认证 + workspace membership 授权**（无成员用户 403） |
+| 工作区隔离 | 按工作区成员关系授权；界面支持创建、切换工作区与生成邀请链接，核心关联使用复合外键。成员完整管理界面和 RLS 尚未完成。 |
+| 认证 | Supabase Auth（邮箱密码 + JWT 校验）；未配置时本地开发直通（仅非生产）。认证 + workspace membership 授权（无成员用户 403） |
 
 更多截图：[docs/screenshots](docs/screenshots)（看板、记录抽屉、命令面板、任务、登录、公司与联系人列表）。
 > 截图基于**虚构演示数据**（浅色主题，2026-12）。
@@ -62,7 +67,22 @@ ORBIT_DEMO_DATABASE_NAME=orbit_demo_local pnpm db:seed
 pnpm dev # http://localhost:3000
 ```
 
-重新启动容器使用 `docker start orbit-demo-pg`，数据保留在容器中；删除容器会删除数据。重复播种保留空演示工作区的用户数据，也保留已有演示记录的编辑。重置仅删除 default 和 empty-demo 工作区的业务数据，包含合同，然后重灌演示记录：`ORBIT_DEMO_DATABASE_NAME=orbit_demo_local pnpm db:reset`。先核对目标和备份，其他工作区不应受影响；不要对真实数据使用演示库。
+重新启动容器使用 `docker start orbit-demo-pg`，数据保留在容器中；删除容器会删除数据。重复播种保留空演示工作区的用户数据，也保留已有演示记录的编辑。重置仅删除 default 和 empty-demo 工作区的业务数据，包含线索、合同及其交付记录，然后重灌演示记录：`ORBIT_DEMO_DATABASE_NAME=orbit_demo_local pnpm db:reset`。先核对目标和备份，其他工作区不应受影响；不要对真实数据使用演示库。
+
+### 本地候选与升级
+
+本地 PostgreSQL 17 测试中，004 库升级到 013 后保留了旧合同和 13 条商机；旧商机的负责人可以为空，新增加的需求、交接和信号在未录入时为空，不会虚构历史。若旧库已有 `schema_migrations`，备份后直接 `pnpm db:migrate`；没有迁移记录的旧库必须逐项核对已有 schema，再使用 `node scripts/db-migrate.mjs --baseline-through=004_contracts.sql` 仅登记已核实的 001–004，然后运行迁移。不要对不匹配的 schema 盲目 baseline。
+
+先以 PostgreSQL 客户端备份，再恢复到**另一个全新数据库**演练（示例中的两个变量须指向不同库）：
+
+```bash
+pg_dump -Fc "$DATABASE_URL" -f orbit-before-upgrade.dump
+createdb orbit_restore_check
+pg_restore --exit-on-error -d "$RESTORE_DATABASE_URL" orbit-before-upgrade.dump
+# 核对旧记录、迁移记录和关键页面后，再对目标库执行迁移。
+```
+
+本地实测包括空库迁移、004 升级、隔离库备份恢复、双租户和浏览器客户旅程；模型适配测试使用本地 mock，飞书卡片回放是模拟。真实 Supabase 登录、实际模型、飞书测试组织与外网部署仍待授权后验证。备份文件可能含敏感数据，应保存于安全位置，不加入仓库。
 
 ### 接入 Supabase（生产形态）
 
@@ -82,7 +102,7 @@ SUPABASE_SERVICE_ROLE_KEY=<service role key>
 - `NEXT_PUBLIC_*` 是**构建期**变量（Next.js 会内联进客户端 bundle），CI/构建机必须提前注入；运行时才设置对前端无效。
 - 认证即切换为 Supabase Auth（登录页启用邮箱密码表单）；生产环境缺少 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` 会 fail-fast（所有 API 返回 503，不存在"裸奔"）。
 - **注册默认关闭**（服务端 `ALLOW_SIGNUP=false`，前端展示由 `NEXT_PUBLIC_ALLOW_SIGNUP` 控制）：新账号需先预置 `profiles` 行或显式开启注册，见 docs/03。
-- **最小多租户**：认证回答「你是谁」，membership 回答「你能看哪个 workspace」；成员邀请/角色管理 UI 与 RLS 仍未完成（见顶部工作区边界）。
+- **最小多租户**：认证回答「你是谁」，membership 回答「你能看哪个 workspace」；邀请链接和成员移交已提供；完整角色管理 UI 与 RLS 仍未完成（见顶部工作区边界）。
 
 > ⚠️ 生产部署前必须准备数据库 schema（迁移），见 [docs/03-deployment.md](docs/03-deployment.md) 与 docs/02 §7。
 
@@ -98,6 +118,8 @@ SUPABASE_SERVICE_ROLE_KEY=<service role key>
 | `pnpm db:migrate` | 按文件名顺序执行 `src/server/db/migrations/*.sql`（001→002…，幂等，生产/CI 建表用） |
 | `pnpm verify:tenancy --strict` | 本地双工作区验收；有跳过项即失败 |
 | `pnpm verify:demo-safety` | 在全新专用 `orbit_demo_*_regression` 数据库中验证播种与重置边界；会写入数据 |
+| `pnpm verify:journey` | 本地专用测试库的浏览器验收：同一客户从线索到合同、交接、回访、续约与扩容；会写入虚构数据 |
+| `pnpm verify:workspace` | 本地专用演示库与浏览器验收工作区新建、切换、撤权和深链；需要 BASE_URL 与 DATABASE_URL |
 | `pnpm verify:deal-flow` | Playwright 验证新建商机、拖入输单、刷新后保留阶段与活动，以及保存失败回滚 |
 | `pnpm db:reset` | 清空两个演示工作区的业务数据并重灌（需要明确指定专用演示库） |
 
@@ -137,4 +159,4 @@ pnpm deploy:cf
 - 分析能力：时间范围与负责人维度筛选、阶段停留时长分布、基于流转历史的阶段转化率
 - 数据能力：CSV 导入导出、JSONB customFields 字段元数据表
 - 业务能力：客户公海、商机审批流、设置页（当前无 `/settings`）
-- 平台能力：workspace 隔离已实现 → 成员管理/邀请 UI、Supabase RLS 纵深防御、Workers 免费档体积优化
+- 平台能力：完善成员角色管理、Supabase RLS 纵深防御、Workers 免费档体积优化

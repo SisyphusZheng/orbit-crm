@@ -18,7 +18,19 @@
     "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "verify:demo-safety": "node scripts/verify-demo-safety.mjs",
-    "verify:contracts": "node scripts/verify-contracts.mjs"
+    "verify:contracts": "node scripts/verify-contracts.mjs",
+    "verify:workspace": "node scripts/verify-workspace-switch.mjs",
+    "verify:leads": "node scripts/verify-leads.mjs",
+    "verify:lifecycle": "node scripts/verify-lifecycle.mjs",
+    "verify:journey": "node scripts/verify-lifecycle-flow.mjs",
+    "demo:journey": "node scripts/demo-journey.mjs",
+    "verify:discovery": "node scripts/verify-deal-discovery.mjs",
+    "verify:invitations": "node scripts/verify-workspace-invitations.mjs",
+    "verify:ai": "node scripts/verify-ai-suggestions.mjs",
+    "verify:offboarding": "node scripts/verify-member-offboarding.mjs",
+    "verify:lead-nurture": "node scripts/verify-lead-nurture.mjs",
+    "verify:workspace-clock": "node scripts/verify-workspace-clock.mjs",
+    "verify:lifecycle-operations": "node scripts/verify-lifecycle-operations.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

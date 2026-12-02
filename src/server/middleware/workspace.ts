@@ -1,4 +1,5 @@
 import { createMiddleware } from 'hono/factory';
+import { IsNull } from 'typeorm';
 import { isUuid } from '../api/schemas';
 import type { ApiEnv } from '../api/context';
 import { repository } from '../db/executor';
@@ -31,10 +32,11 @@ export function assertWorkspaceRole(
   if (!allowed.includes(role)) throw AppError.forbidden('当前工作区角色无权执行该操作');
 }
 
-/** 不需要工作区上下文的路径：webhook、/me、工作区列表（用户还没有工作区时也要能看列表）。 */
+/** 身份与邀请接受也适用于尚未加入工作区的账号。 */
 function isWorkspaceContextExempt(path: string, method: string): boolean {
   if (path.startsWith('/api/webhooks/')) return true;
   if (path === '/api/me') return true;
+  if (method === 'POST' && path === '/api/workspace-invitations/accept') return true;
   return method === 'GET' && path === '/api/workspaces';
 }
 
@@ -58,7 +60,7 @@ export const workspaceMiddleware = createMiddleware<ApiEnv>(async (c, next) => {
   const debugRole = debugEnabled ? parseDebugRole(c.req.header('x-debug-role')) : null;
 
   const memberships = await repository(db, Membership).find({
-    where: { userId: profile.id },
+    where: { userId: profile.id, disabledAt: IsNull() },
     order: { createdAt: 'ASC' },
   });
 

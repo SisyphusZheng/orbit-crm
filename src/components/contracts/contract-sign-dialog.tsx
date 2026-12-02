@@ -13,12 +13,12 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { api, jsonBody } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
-import { contractBusinessDay, contractSignSchema, type ContractSignInput } from '@/server/domain/contract';
+import { contractSignSchema, type ContractSignInput } from '@/server/domain/contract';
 import type { ContractDetail } from './contract-record';
 
 export function ContractSignDialog({ detail, onClose }: { detail: ContractDetail; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const today = contractBusinessDay();
+  const { today } = detail;
   const form = useForm<ContractSignInput>({
     resolver: zodResolver(contractSignSchema),
     defaultValues: { revision: detail.revision, signedOn: today, signingEvidence: '' },
@@ -27,7 +27,11 @@ export function ContractSignDialog({ detail, onClose }: { detail: ContractDetail
     mutationFn: (value: ContractSignInput) =>
       api(`/contracts/${detail.id}/sign`, { method: 'POST', ...jsonBody(value) }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.contracts.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.contracts.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.deals.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
+      ]);
       toast.success('已登记签署');
       onClose();
     },

@@ -23,12 +23,13 @@ export async function getSupabaseBrowserClient(): Promise<SupabaseClient | null>
   return browserClientPromise;
 }
 
-export async function getSupabaseAccessToken(): Promise<string | null> {
+export async function getSupabaseRequestSession(): Promise<{ token: string; profileId: string } | null> {
   try {
     const supabase = await getSupabaseBrowserClient();
     if (!supabase) return null;
     const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
+    const session = data.session;
+    return session ? { token: session.access_token, profileId: session.user.id } : null;
   } catch {
     return null;
   }

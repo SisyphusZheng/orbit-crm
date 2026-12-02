@@ -3,26 +3,31 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Building2,
-  Check,
   ChevronDown,
+  Clock,
   FileText,
   LayoutDashboard,
   Orbit,
   ListTodo,
   LogOut,
+  Plus,
   Search,
+  Sparkles,
   Target,
   Users,
+  UserPlus,
+  UserRoundCog,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { usePathname } from 'next/navigation';
 import { ThemeToggle } from '@/components/common/theme-toggle';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -30,6 +35,7 @@ import { api } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { isSupabaseConfigured, signOutSupabase } from '@/lib/supabase';
 import type { FavoriteItem, TargetType } from '@/lib/types';
+import type { WorkspaceSummary } from '@/lib/workspace-selection';
 import type { Me } from './app-shell';
 import { requestOpenCommandPalette } from './command-palette-events';
 
@@ -37,6 +43,7 @@ const NAV_ITEMS = [
   { href: '/dashboard', label: '仪表盘', icon: LayoutDashboard },
   { href: '/companies', label: '公司', icon: Building2 },
   { href: '/people', label: '联系人', icon: Users },
+  { href: '/leads', label: '线索', icon: Sparkles },
   { href: '/deals', label: '商机', icon: Target },
   { href: '/contracts', label: '合同台账', icon: FileText },
   { href: '/tasks', label: '任务', icon: ListTodo },
@@ -49,63 +56,38 @@ const ROUTE_FOR_TYPE: Record<TargetType, string> = {
   opportunity: '/deals',
 };
 
-interface WorkspaceSummary {
-  id: string;
-  name: string;
-  slug: string;
-  role: 'owner' | 'admin' | 'member';
-}
-
-const FALLBACK_WORKSPACE: WorkspaceSummary = {
-  id: 'default',
-  name: '默认工作区',
-  slug: 'default',
-  role: 'owner',
-};
-
 export function Sidebar({
   me,
-  isLoading = false,
-  isError = false,
-  onRetry,
+  workspaces,
+  active,
+  onSwitch,
+  onCreate,
+  onInvite,
+  onManageMembers,
+  onManageClock,
 }: {
-  me: Me | null;
-  isLoading?: boolean;
-  isError?: boolean;
-  onRetry?: () => void;
+  me: Me;
+  workspaces: WorkspaceSummary[];
+  active: WorkspaceSummary;
+  onSwitch: (workspaceId: string) => void;
+  onCreate: () => void;
+  onInvite: () => void;
+  onManageMembers: () => void;
+  onManageClock: () => void;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
 
   const favoritesQuery = useQuery({
     queryKey: queryKeys.favorites,
     queryFn: () => api<FavoriteItem[]>('/favorites'),
   });
 
-  const workspacesQuery = useQuery({
-    // queryKeys 注册表未收录 workspace（属于壳层只读数据），这里就近声明固定 key
-    queryKey: ['workspaces'] as const,
-    queryFn: () => api<WorkspaceSummary[]>('/workspaces'),
-    retry: false,
-  });
-
-  const workspaces = workspacesQuery.data ?? [];
-  const currentWorkspace = workspaces[0] ?? FALLBACK_WORKSPACE;
-
   async function signOut() {
     await signOutSupabase();
-    router.replace('/login');
+    window.location.replace('/login');
   }
 
-  function switchWorkspace(workspace: WorkspaceSummary) {
-    if (workspace.id === currentWorkspace.id) return;
-    // 切换租户需要把 workspaceId 写进全站请求头并失效所有查询，属于下一轮能力
-    toast.info('工作区切换尚未启用', {
-      description: `当前仍保持在「${currentWorkspace.name}」`,
-    });
-  }
-
-  const displayName = me?.name ?? me?.email ?? '';
+  const displayName = me.name ?? me.email;
 
   return (
     <aside className="orbit-sidebar flex h-full w-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
@@ -115,7 +97,7 @@ export function Sidebar({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              title="选择工作区"
+              aria-label={`Orbit CRM ${active.name}，选择工作区`}
               className="flex w-full items-center gap-2 rounded-[6px] px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
@@ -124,7 +106,7 @@ export function Sidebar({
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-base font-semibold">Orbit CRM</span>
                 <span className="block truncate text-[11px] text-muted-foreground">
-                  {currentWorkspace.name}
+                  {active.name}
                 </span>
               </span>
               <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -134,29 +116,25 @@ export function Sidebar({
             <DropdownMenuLabel className="text-xs text-muted-foreground-weak">
               工作区
             </DropdownMenuLabel>
-            {workspacesQuery.isPending ? (
-              <DropdownMenuItem disabled>加载中…</DropdownMenuItem>
-            ) : workspaces.length === 0 ? (
-              <DropdownMenuItem disabled>暂无可用工作区</DropdownMenuItem>
-            ) : (
-              workspaces.map((workspace) => (
-                <DropdownMenuItem
-                  key={workspace.id}
-                  className="gap-2"
-                  onSelect={() => switchWorkspace(workspace)}
-                >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-semibold">
+            <DropdownMenuRadioGroup value={active.id} onValueChange={onSwitch}>
+              {workspaces.map((workspace) => (
+                <DropdownMenuRadioItem key={workspace.id} value={workspace.id} textValue={workspace.name}>
+                  <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-semibold">
                     {Array.from(workspace.name)[0]}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
-                  {workspace.id === currentWorkspace.id ? (
-                    <Check className="size-3.5" aria-hidden="true" />
-                  ) : null}
-                </DropdownMenuItem>
-              ))
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            {active.role !== 'member' && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={onCreate}><Plus aria-hidden="true" />新建工作区</DropdownMenuItem>
+                <DropdownMenuItem onSelect={onInvite}><UserPlus aria-hidden="true" />邀请成员</DropdownMenuItem>
+                <DropdownMenuItem onSelect={onManageMembers}><UserRoundCog aria-hidden="true" />成员管理</DropdownMenuItem>
+                <DropdownMenuItem onSelect={onManageClock}><Clock aria-hidden="true" />业务时区</DropdownMenuItem>
+              </>
             )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled>新建工作区（即将支持）</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -237,30 +215,10 @@ export function Sidebar({
             {displayName ? displayName.slice(0, 1).toUpperCase() : '?'}
           </div>
           <div className="min-w-0 flex-1 leading-tight">
-            {isLoading ? (
-              <>
-                <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-                <div className="mt-1.5 h-2.5 w-16 animate-pulse rounded bg-muted" />
-              </>
-            ) : isError ? (
-              <>
-                <div className="truncate text-xs font-medium">用户信息加载失败</div>
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="mt-0.5 text-xs text-primary hover:underline"
-                >
-                  重试
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="truncate text-xs font-medium">{displayName || '未登录'}</div>
-                <div className="text-xs text-muted-foreground">
-                  {!isSupabaseConfigured ? '本地演示模式' : me?.email}
-                </div>
-              </>
-            )}
+            <div className="truncate text-xs font-medium">{displayName}</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {isSupabaseConfigured ? me.email : '本地演示模式'}
+            </div>
           </div>
           <div className="flex items-center gap-0.5">
             <ThemeToggle />
