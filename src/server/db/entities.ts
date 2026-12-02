@@ -15,8 +15,7 @@ import { Profile } from '../entities/profile';
 import { Task } from '../entities/task';
 import { Workspace } from '../entities/workspace';
 
-/** TypeORM 实体注册表（显式数组，无 glob——Workers 打包友好） */
-export const entities = [
+const entitiesByName = {
   Profile,
   Workspace,
   Membership,
@@ -33,4 +32,11 @@ export const entities = [
   Activity,
   Favorite,
   Email,
-];
+};
+
+// TypeORM uses the constructor name as the dependency graph key during writes.
+// Keep those names distinct even when the server bundle shortens local symbols.
+export const entities = Object.entries(entitiesByName).map(([name, entity]) => {
+  Object.defineProperty(entity, 'name', { value: name, configurable: true });
+  return entity;
+});
