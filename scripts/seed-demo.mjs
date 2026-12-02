@@ -977,28 +977,11 @@ function printSummary(plan, { dryRun = false, target }) {
   }
   if (!dryRun) {
     console.log('');
-    console.log('  下一步：pnpm dev → http://localhost:3000（干净演示建议用 pnpm db:reset）');
-    console.log('  说明：本脚本只管理演示命名空间内的数据，历史脏数据不会被清理；清库请用 pnpm db:reset。');
+    console.log('  下一步：pnpm dev → http://localhost:3000');
+    console.log('  说明：播种只补齐缺失的演示记录，保留已有记录；其他工作区的数据也会保留。');
+    console.log('  如需重建演示，请在专用演示库运行 pnpm db:reset；它会清空 default 和 empty-demo 的业务数据。');
   }
   console.log('');
-}
-
-/** 统计非演示命名空间的数据（用于提示「历史脏数据未清理」） */
-async function countNonDemoRows(client) {
-  const counts = {};
-  let total = 0;
-  for (const table of BUSINESS_TABLES) {
-    const result = await client.query(
-      `SELECT count(*)::int AS count FROM ${qIdent(table)} WHERE id::text NOT LIKE $1`,
-      [`${DEMO_ID_PREFIX[table]}-%`],
-    );
-    const count = result.rows[0]?.count ?? 0;
-    if (count > 0) {
-      counts[table] = count;
-      total += count;
-    }
-  }
-  return { total, counts };
 }
 
 /** 在同一事务内执行：身份/工作区/成员 → 阶段 → 契约列 → 构建 → 写入。调用方负责 BEGIN/COMMIT。 */
@@ -1012,15 +995,6 @@ export async function seedDemoOnClient(client, { log = console.log } = {}) {
   await applyPlan(client, plan);
   if (log) {
     printSummary(plan, { dryRun: false });
-    const foreign = await countNonDemoRows(client);
-    if (foreign.total > 0) {
-      const detail = Object.entries(foreign.counts)
-        .map(([table, count]) => `${table} ${count}`)
-        .join(' / ');
-      console.log(`⚠️  检测到 ${foreign.total} 条非演示数据（${detail}），本脚本不会清理。`);
-      console.log('   需要干净演示请执行 pnpm db:reset（清空业务表后重灌）。');
-      console.log('');
-    }
   }
   return plan;
 }
