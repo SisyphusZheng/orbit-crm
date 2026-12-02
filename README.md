@@ -40,7 +40,7 @@ Next.js Route Handler  app/api/[[...route]]
    └─ Hono：workspace 中间件（JWT → profiles → membership → workspace 上下文，X-Workspace-Id 可覆盖）
         └─ 路由模块 + 认证/限流/日志 + zod 校验 + 统一错误
              └─ Service 层（workspace-scoped 查询 + 审计事件 + 事务级联清理）
-                  └─ TypeORM 实体（13 个：10 张业务表 + workspaces/memberships + profiles）
+                  └─ TypeORM 实体与 SQL 管理的业务表
                        └─ PostgreSQL（开发：本地 PG；生产：Supabase 仅换连接串）
 ```
 
@@ -50,24 +50,48 @@ Next.js Route Handler  app/api/[[...route]]
 - **前后端同源校验**：`src/server/api/schemas.ts` 一份 zod 定义，服务端 `zValidator` 校验、前端表单 resolver 复用；请求体/查询参数白名单 + 参数化 ILIKE + 路径 `:id` uuid 守卫（非法 404）。
 - **审计与级联**：实体创建/更新/阶段流转/删除统一写 `activities`（时间线按时间归并）；删除时在事务内级联清理多态关联（备注/任务/收藏/邮件），时间线保留作历史痕迹。
 - **阶段即数据**：`pipeline_stages` 是表不是枚举——看板列、阶段徽章、图表颜色全部由该表驱动。
-- **已知限制**：[docs/02-architecture.md §7](docs/02-architecture.md) 列明当前取舍（migrations 流程、删除审计、customFields 仅 DB 层预留、成员管理 UI 未完成等）及演进路径。
+- **已知限制**：[docs/02-architecture.md §7](docs/02-architecture.md) 列明当前取舍（migrations 流程、删除审计、customFields 仅 DB 层预留、完整角色管理未完成等）及演进路径。
 
 ## 快速开始
 
-建议 Node.js 22 LTS、pnpm 12.3.4、PostgreSQL 17。以下使用 Docker 建立专用演示库；端口已占用时请调整两处端口。种子和重置会修改数据，只对指定的 `orbit_demo_` 库运行。
+以下使用 CI 的 Node.js 24、pnpm 12.3.4 和 PostgreSQL 17；需要 Git 与可运行的 Docker。可先用 `node --version`、`pnpm --version`、`docker --version` 检查。示例使用独立目录、容器和新数据库；若目录、容器名或端口已占用，请选择新的名称和端口，并同步修改 `.env.local` 中的连接串。不要指向已有数据或真实数据库。
+
+从已有 Orbit 仓库运行下面的命令，将本地候选分支 `codex/orbit-local-lifecycle` 克隆到一个新目录。克隆和源分支应指向同一提交。
 
 ```bash
+orbit_source=$(git rev-parse --show-toplevel)
+cd "$(mktemp -d)"
+git clone --no-local --single-branch --branch codex/orbit-local-lifecycle "$orbit_source" orbit-starter
+cd orbit-starter
+git rev-parse HEAD
+git -C "$orbit_source" rev-parse codex/orbit-local-lifecycle
+# 两行提交 ID 应一致；如分支继续更新，请以要验收的提交为准
+git status --short       # 新克隆应为空
 pnpm install --frozen-lockfile
 cp .env.example .env.local
+```
+
+**从离线包上手。** 已拿到 `.bundle` 的试用者可以在空目录运行 `git clone --branch codex/orbit-local-lifecycle /path/to/orbit.bundle orbit-starter`。进入 `orbit-starter`，用 `git rev-parse HEAD` 与交付方提供的提交 ID 对照，再按上面的命令安装依赖、复制环境示例。离线包提供 Git 源码及历史，首次安装仍需可用的依赖源或已填充的 pnpm 缓存。
+
+启动新建的 PostgreSQL 17 容器，等待就绪，再执行迁移和演示播种。示例配置已对应以下端口和数据库；确认 shell 没有另外导出指向其他库的 `DATABASE_URL`（环境变量优先于 `.env.local`）。
+
+```bash
 docker run --name orbit-demo-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=orbit_demo_local -p 55432:5432 -d postgres:17
-# 等待 PostgreSQL 启动后，将 .env.local 中 DATABASE_URL 改为：
-# postgres://postgres:postgres@localhost:55432/orbit_demo_local
+# 等待输出 accepting connections；也可重复此命令直到成功
+docker exec orbit-demo-pg pg_isready -U postgres -d orbit_demo_local
+docker exec orbit-demo-pg psql -U postgres -d orbit_demo_local -c 'SHOW server_version'
 pnpm db:migrate
 ORBIT_DEMO_DATABASE_NAME=orbit_demo_local pnpm db:seed
 pnpm dev # http://localhost:3000
 ```
 
-重新启动容器使用 `docker start orbit-demo-pg`，数据保留在容器中；删除容器会删除数据。重复播种保留空演示工作区的用户数据，也保留已有演示记录的编辑。重置仅删除 default 和 empty-demo 工作区的业务数据，包含线索、合同及其交付记录，然后重灌演示记录：`ORBIT_DEMO_DATABASE_NAME=orbit_demo_local pnpm db:reset`。先核对目标和备份，其他工作区不应受影响；不要对真实数据使用演示库。
+未配置 Supabase 时，在浏览器进入本地开发演示。默认工作区包含虚构样例。要验证空白工作区和首次编辑：
+
+1. 点击左上角当前工作区，选择“新建工作区”，填写名称并点击“创建并进入”。新工作区只有默认商机阶段，业务记录为空。
+2. 在“公司”点击“新建公司”，填写虚构名称并创建；在列表中点击该公司的“编辑”，修改名称并保存。刷新页面，确认修改仍在。
+3. 在启动 `pnpm dev` 的终端按 Ctrl+C；停止并重启刚创建的容器：`docker stop orbit-demo-pg`，然后 `docker start orbit-demo-pg`。待 `pg_isready` 成功后再次运行 `pnpm dev`。回到同一浏览器标签，确认选中刚创建的工作区和编辑后的公司；若重新打开了浏览器，从工作区菜单重新选择它。
+
+可以为以上步骤单独记录首次使用者的真实耗时；目前没有独立新使用者的计时记录。容器停止或重启不会删除其数据，删除容器会删除数据。重复播种保留已有记录；重置会清空指定演示库中 default 和 empty-demo 的业务数据：`ORBIT_DEMO_DATABASE_NAME=orbit_demo_local pnpm db:reset`。先核对目标和备份，其他工作区保留；不要对真实数据使用演示库。
 
 ### 本地候选与升级
 

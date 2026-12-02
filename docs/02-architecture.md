@@ -18,7 +18,7 @@ Workspace 上下文（membership → workspaceId + role；无成员 403，跨租
    ▼
 Service 层（workspace-scoped 查询 + 业务规则 + 审计事件 + 事务级联清理）
    ▼
-TypeORM DataSource / 实体（13 个：10 张业务表 + workspaces/memberships + profiles）
+TypeORM DataSource / 实体，以及 SQL 管理的业务表
    ▼
 PostgreSQL（开发：本地 PG；生产：Supabase 托管）
 ```
@@ -49,9 +49,9 @@ src/
   server/
     api/                  # Hono 路由模块（含 workspaces.ts）、schemas.ts（zod 单一来源）、context.ts
     services/             # 业务 service + tenant.ts（workspace scoped 助手）
-    entities/             # 13 个 TypeORM 实体（含 Workspace / Membership）
+    entities/             # TypeORM 实体（含 Workspace / Membership）
     domain/               # workspace 常量（默认工作区 id / slug）
-    db/                   # DataSource、运行时配置、seed、migrations/*.sql（001_init → 003_workspace_relationships）
+    db/                   # DataSource、运行时配置、seed 和按序执行的 SQL 迁移
     middleware/           # auth.ts、security.ts、workspace 解析（membership → workspace 上下文）；错误处理见 api/app.ts onError
   lib/                    # supabase 浏览器 client、api-client、format、DTO 类型
 ```
