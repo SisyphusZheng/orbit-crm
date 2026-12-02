@@ -55,12 +55,17 @@ export const workspaceMiddleware = createMiddleware<ApiEnv>(async (c, next) => {
 
   const db = c.get('db');
   const profile = c.get('profile');
-  const debugEnabled = isDebugContextEnabled();
+  const demoWorkspaceId = c.var.demoWorkspaceId;
+  const debugEnabled = !demoWorkspaceId && isDebugContextEnabled();
   const debugProfileId = debugEnabled ? c.req.header('x-debug-profile-id') : undefined;
   const debugRole = debugEnabled ? parseDebugRole(c.req.header('x-debug-role')) : null;
 
   const memberships = await repository(db, Membership).find({
-    where: { userId: profile.id, disabledAt: IsNull() },
+    where: {
+      userId: profile.id,
+      disabledAt: IsNull(),
+      ...(demoWorkspaceId ? { workspaceId: demoWorkspaceId } : {}),
+    },
     order: { createdAt: 'ASC' },
   });
 
@@ -73,7 +78,8 @@ export const workspaceMiddleware = createMiddleware<ApiEnv>(async (c, next) => {
     }
   }
 
-  const requestedWorkspaceId = c.req.header('x-workspace-id');
+  const requestedHeader = c.req.header('x-workspace-id');
+  const requestedWorkspaceId = demoWorkspaceId ? requestedHeader?.toLowerCase() : requestedHeader;
   let workspaceId = membership.workspaceId;
   if (requestedWorkspaceId) {
     if (!isUuid(requestedWorkspaceId)) throw AppError.badRequest('X-Workspace-Id 非法');

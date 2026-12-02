@@ -8,6 +8,8 @@ export type ApiEnv = {
   Variables: {
     db: DataSource;
     profile: Profile;
+    /** 由服务端认证身份派生的演示工作区限制。 */
+    demoWorkspaceId: string | null;
     /** 请求级追踪 ID（响应头 X-Request-Id + 结构化日志），见 middleware/security.ts */
     requestId: string;
     /** 工作区上下文（workspaceMiddleware 注入）：所有业务查询/写入按它隔离 */

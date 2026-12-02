@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono, type Context } from 'hono';
 import { suggestionDecisionSchema, suggestionReplaySchema, suggestionSourceSchema } from '../../domain/ai-suggestion';
+import { assertNonDemoAccount } from '../../middleware/demo-account';
 import { AppError } from '../../errors';
 import { decideMinutesSuggestion, getMinutesSuggestion, listMinutesSuggestions, submitMinutes } from '../../services/ai-suggestion.service';
 import type { ApiEnv } from '../context';
@@ -20,9 +21,14 @@ function suggestionId(c: Context<ApiEnv>) {
 }
 
 export const aiSuggestionsRouter = new Hono<ApiEnv>()
-  .get('/', async (c) => c.json(await listMinutesSuggestions(c.var.db, scope(c))))
+  .get('/', async (c) => {
+    const result = await listMinutesSuggestions(c.var.db, scope(c));
+    return c.json({ ...result, localModelAvailable: !c.var.demoWorkspaceId && result.localModelAvailable });
+  })
   .post('/', zValidator('json', suggestionSourceSchema, validationHook), async (c) => {
-    const result = await submitMinutes(c.var.db, scope(c), c.req.valid('json'));
+    const source = c.req.valid('json');
+    if (source.mode === 'local_model') assertNonDemoAccount(c.var.demoWorkspaceId);
+    const result = await submitMinutes(c.var.db, scope(c), source);
     return c.json(result, result.created ? 201 : 200);
   })
   .get('/:suggestionId', async (c) => c.json(await getMinutesSuggestion(c.var.db, scope(c), suggestionId(c))))

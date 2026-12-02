@@ -46,9 +46,10 @@ export function listWorkspaceMembers(db: DbExecutor, workspaceId: string) {
 export async function listWorkspacesForUser(
   db: DbExecutor,
   userId: string,
+  workspaceScope?: string | null,
 ): Promise<WorkspaceSummary[]> {
   const memberships = await repository(db, Membership).find({
-    where: { userId, disabledAt: IsNull() },
+    where: { userId, disabledAt: IsNull(), ...(workspaceScope ? { workspaceId: workspaceScope } : {}) },
     order: { createdAt: 'ASC' },
   });
   if (memberships.length === 0) return [];

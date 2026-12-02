@@ -22,6 +22,8 @@ beforeEach(() => {
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
   vi.stubEnv('ALLOW_DEV_BYPASS', '');
   vi.stubEnv('ALLOW_SIGNUP', '');
+  vi.stubEnv('DEMO_PROFILE_ID', '');
+  vi.stubEnv('DEMO_WORKSPACE_ID', '');
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
@@ -103,6 +105,17 @@ describe('assertRuntimeConfigOrThrow（生产 fail-fast）', () => {
     expect(() => auth.assertRuntimeConfigOrThrow()).not.toThrow();
   });
 
+  it('生产演示账号配置不完整 → 503', async () => {
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('SUPABASE_URL', 'https://auth.example.test');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'fixture-key');
+    vi.stubEnv('DEMO_PROFILE_ID', 'fb57aa5f-6ec5-46ce-827c-27a66019a3c4');
+    const auth = await loadAuth();
+    expect(() => auth.assertRuntimeConfigOrThrow()).toThrow(expect.objectContaining({
+      status: 503, message: expect.stringMatching(/DEMO_PROFILE_ID.*DEMO_WORKSPACE_ID/),
+    }));
+  });
+
   it('校验结果缓存：配置错误只在首次判定时打日志', async () => {
     vi.stubEnv('APP_ENV', 'production');
     const auth = await loadAuth();
@@ -146,5 +159,33 @@ describe('Supabase Auth 请求', () => {
     expect(request.url).toBe(`${url}/auth/v1/user`);
     expect(request.headers.get('apikey')).toBe(expected);
     expect(request.headers.get('authorization')).toBe('Bearer user-token-fixture');
+  });
+});
+
+
+describe('演示身份来自服务器核验后的 profile', () => {
+  it.each(['production', 'development'])('在 %s 下演示身份不会被调试头替换', async (environment) => {
+    const profile = { id: 'fb57aa5f-6ec5-46ce-827c-27a66019a3c4', email: 'demo@example.test' };
+    const workspaceId = '94cd0f77-0dab-4143-b50e-1b80d8f8fd3a';
+    vi.stubEnv('APP_ENV', environment);
+    vi.stubEnv('SUPABASE_URL', 'https://auth.example.test');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'fixture-key');
+    vi.stubEnv('DEMO_PROFILE_ID', profile.id.toUpperCase());
+    vi.stubEnv('DEMO_WORKSPACE_ID', workspaceId.toUpperCase());
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(profile)));
+    const lookup = vi.fn(async () => profile);
+    const db = { getRepository: () => ({ findOneBy: lookup }) } as unknown as ApiEnv['Variables']['db'];
+    const { authMiddleware } = await loadAuth();
+    const app = new Hono<ApiEnv>()
+      .use('*', async (c, next) => { c.set('db', db); await next(); })
+      .use('*', authMiddleware)
+      .get('/', (c) => c.json({ profileId: c.var.profile.id, workspaceId: c.var.demoWorkspaceId }));
+    const response = await app.request('/', { headers: {
+      Authorization: 'Bearer fixture',
+      'X-Debug-Profile-Id': 'af24412e-cf02-45fd-801e-7ff7517555a0',
+    } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ profileId: profile.id, workspaceId });
+    expect(lookup).toHaveBeenCalledExactlyOnceWith({ id: profile.id });
   });
 });

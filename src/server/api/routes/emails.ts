@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { requireNonDemoAccount } from '../../middleware/demo-account';
 import { emailListQuerySchema, emailSendSchema } from '../schemas';
 import { validationHook } from '../validation';
 import { listEmails, sendEmail } from '../../services/email.service';
@@ -12,7 +13,7 @@ export const emailsRouter = new Hono<ApiEnv>()
     const { targetType, targetId } = c.req.valid('query');
     return c.json(await listEmails(db, c.var.workspace.id, targetType, targetId));
   })
-  .post('/', zValidator('json', emailSendSchema, validationHook), async (c) => {
+  .post('/', requireNonDemoAccount, zValidator('json', emailSendSchema, validationHook), async (c) => {
     const db = c.get('db');
     const email = await sendEmail(
       db,

@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { workspaceTimeZoneSchema } from '../../domain/workspace-clock';
 import { memberOffboardSchema } from '../../domain/workspace-offboarding';
+import { requireNonDemoAccount } from '../../middleware/demo-account';
 import { assertWorkspaceRole } from '../../middleware/workspace';
 import { offboardMember } from '../../services/workspace-offboarding.service';
 import { createWorkspace, listWorkspaceMembers, listWorkspacesForUser, updateWorkspaceTimeZone } from '../../services/workspace.service';
@@ -17,18 +18,18 @@ import type { ApiEnv } from '../context';
 export const workspacesRouter = new Hono<ApiEnv>()
   .get('/', async (c) => {
     const db = c.get('db');
-    return c.json(await listWorkspacesForUser(db, c.var.profile.id));
+    return c.json(await listWorkspacesForUser(db, c.var.profile.id, c.var.demoWorkspaceId));
   })
   .get('/members', async (c) => c.json(await listWorkspaceMembers(c.var.db, c.var.workspace.id)))
-  .patch('/time-zone', zValidator('json', workspaceTimeZoneSchema, validationHook), async (c) => {
+  .patch('/time-zone', requireNonDemoAccount, zValidator('json', workspaceTimeZoneSchema, validationHook), async (c) => {
     assertWorkspaceRole(c.var.workspaceRole, ['owner', 'admin']);
     return c.json(await updateWorkspaceTimeZone(c.var.db, c.var.workspace.id, c.req.valid('json').timeZone));
   })
-  .post('/members/offboard', zValidator('json', memberOffboardSchema, validationHook), async (c) => {
+  .post('/members/offboard', requireNonDemoAccount, zValidator('json', memberOffboardSchema, validationHook), async (c) => {
     assertWorkspaceRole(c.var.workspaceRole, ['owner', 'admin']);
     return c.json(await offboardMember(c.var.db, c.var.workspace.id, c.var.profile.id, c.req.valid('json')));
   })
-  .post('/', zValidator('json', workspaceCreateSchema, validationHook), async (c) => {
+  .post('/', requireNonDemoAccount, zValidator('json', workspaceCreateSchema, validationHook), async (c) => {
     assertWorkspaceRole(c.var.workspaceRole, ['owner', 'admin']);
     const db = c.get('db');
     const workspace = await createWorkspace(db, c.var.profile.id, c.req.valid('json').name);

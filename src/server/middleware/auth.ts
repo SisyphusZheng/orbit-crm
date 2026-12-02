@@ -8,6 +8,7 @@ import { isLocalDevelopment, runtimeEnv } from '../env';
 import { Profile } from '../entities/profile';
 import { AppError } from '../errors';
 import type { ApiEnv } from '../api/context';
+import { demoWorkspaceForProfile, readDemoAccountConfig } from './demo-account';
 
 /**
  * 认证策略：
@@ -44,6 +45,7 @@ export function isSignupAllowed(): boolean {
 let runtimeConfigError: Error | null | undefined;
 
 function validateRuntimeConfig(): void {
+  readDemoAccountConfig();
   if (isLocalDevelopment()) return;
   if (isDevBypassRequested()) {
     throw new Error('生产环境禁止设置 ALLOW_DEV_BYPASS=true（开发直通仅允许 APP_ENV=development）');
@@ -178,6 +180,8 @@ export const authMiddleware = createMiddleware<ApiEnv>(async (c, next) => {
     throw new AppError(503, MISSING_AUTH_CONFIG);
   }
 
-  await applyDebugProfileOverride(c, db);
+  const demoWorkspaceId = demoWorkspaceForProfile(c.var.profile.id);
+  if (!demoWorkspaceId) await applyDebugProfileOverride(c, db);
+  c.set('demoWorkspaceId', demoWorkspaceId ?? demoWorkspaceForProfile(c.var.profile.id));
   await next();
 });

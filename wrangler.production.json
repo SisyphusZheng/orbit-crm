@@ -20,7 +20,9 @@
     "SUPABASE_URL": "https://bbqcokiczfoxeahvrxap.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_nZN0qTcNHWKaEqeUavWzxQ_KFPhQv4Q",
     "NEXT_PUBLIC_SUPABASE_URL": "https://bbqcokiczfoxeahvrxap.supabase.co",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_nZN0qTcNHWKaEqeUavWzxQ_KFPhQv4Q"
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_nZN0qTcNHWKaEqeUavWzxQ_KFPhQv4Q",
+    "DEMO_PROFILE_ID": "5ed0c234-0205-4a4d-9f99-ec54b104f483",
+    "DEMO_WORKSPACE_ID": "ab52125a-cb1f-401b-aa6b-3cd15783a879"
   },
   "hyperdrive": [
     {
