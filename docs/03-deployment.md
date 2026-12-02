@@ -9,7 +9,7 @@
 
 [打开登录页](https://orbit-crm.freemanzheng.workers.dev/login)。当前实例使用东京区域的独立 Supabase 项目。目标账号中的 Hyperdrive 连接专用数据库角色，关闭 SQL 结果缓存。Worker 通过 publishable key 核验用户令牌。客户端角色对 CRM 的 public schema 没有使用权限，13 项应用迁移已登记。
 
-2026-12-03 用公网 Chrome 验证邮箱密码表单、静态资源和主题初始化，health、ready 均返回 200，匿名访问 me、companies 均返回 401。首位工作区拥有者待指定，届时继续验证成功登录、会话续期、退出及业务读写。
+2026-12-03 用公网 Chrome 验证邮箱密码表单、静态资源和主题初始化，health、ready 均返回 200，匿名访问 me、companies 均返回 401。正式工作区拥有者待指定。专用面试账号已验证成功登录和演示区内的业务读写。会话续期和国内目标网络另验。
 
 维护此实例时，在仓库根目录执行以下命令。配置文件只含公开的客户端参数、账号与绑定标识；数据库密码由 Hyperdrive 保存。新建自己的实例请使用后面的通用部署步骤。
 
@@ -20,6 +20,15 @@ export NEXT_PUBLIC_ALLOW_SIGNUP=false
 pnpm exec opennextjs-cloudflare build
 pnpm exec wrangler deploy --config wrangler.production.json
 ```
+
+### 面试演示账号
+
+面试官使用单独提供的邮箱和密码登录。所有人的操作都保存在同一个虚构工作区，可以从线索页新建自己的练习记录。
+
+- [查看星屿精工的完整履约和续扩容记录](https://orbit-crm.freemanzheng.workers.dev/contracts/646e4260-aedd-422e-94ab-ac3e823fdfae/lifecycle?workspace=ab52125a-cb1f-401b-aa6b-3cd15783a879)。首年 12 万元，续签 10 万元，独立扩容 4 万元。按续约生效日统计已生效年费合计 14 万元。
+- [认领云栈材料的练习线索](https://orbit-crm.freemanzheng.workers.dev/leads?workspace=ab52125a-cb1f-401b-aa6b-3cd15783a879&record=344f81c6-4a0f-46a6-af3a-d7e531f1de1e)。转成商机后建合同，交接时选择自己为实施负责人并选择客户联系人。要当场练续约，可将首期合同到期日设在未来 30 天内。
+
+运行时的 `DEMO_PROFILE_ID` 与 `DEMO_WORKSPACE_ID` 将该身份限定在演示区。它可以签署和续约，工作区创建、成员邀请、对外发邮件及调用外部模型受限。凭据由项目维护者单独交付。
 
 ## 目标架构
 
