@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "orbit-crm",
   "main": ".open-next/worker.js",
+  // next-themes 将函数转为浏览器内联脚本，无法访问 Worker 内的 esbuild 名称辅助函数。
+  "keep_names": false,
   "compatibility_date": "2026-11-15",
   // nodejs_compat：TypeORM/pg 驱动依赖 Node API；
   // populate_process_env：把 Worker 的 vars/secrets 注入 process.env，服务端代码无需改动
