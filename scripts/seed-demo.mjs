@@ -5,8 +5,7 @@
  * 设计目标
  * - workspace-aware：幂等创建/复用 slug='default' 的默认工作区（全量演示数据）与
  *   slug='empty-demo' 的空工作区（隔离验收用）；9 张业务表所有演示行写入 "workspaceId"。
- * - 幂等：所有演示行使用固定 UUID 命名空间（见 DEMO_ID_PREFIX），每次执行先删本脚本命名空间内的旧行、
- *   再按同一份时间表重建；workspaces/memberships/profiles 用固定 UUID upsert，重复执行结果一致。
+ * - 幂等：所有演示行使用固定 UUID 命名空间（见 DEMO_ID_PREFIX），已存在的 ID 不覆盖；workspaces/memberships/profiles 用固定 UUID upsert，重复执行结果一致。
  * - 干净：不含冒烟/测试/自动化验收类数据；公司集合固定为 8 家，覆盖制造/医疗/物流/金融/能源/教育/零售/地产各一。
  * - 内容：一套自洽的中文 B2B 故事——「智能巡检 / 设备物联 / 数据平台」解决方案商视角；Won 的 closedAt
  *   落在本月与上月各一，Lost 原因分别为 price / competitor；进行中的预计成交日覆盖近 6 个月，
@@ -20,10 +19,10 @@
  *
  * 执行方式（直连 PostgreSQL，无新增依赖，pg 已在 package.json 中）
  *   前置：先跑 `pnpm db:migrate`（002_workspaces.sql 会建 workspaces/memberships 并给 9 表加 workspaceId）。
- *   node scripts/seed-demo.mjs             # 写入/重建演示数据（幂等）
+ *   node scripts/seed-demo.mjs             # 补齐演示数据（已有记录不覆盖）
  *   node scripts/seed-demo.mjs --dry-run   # 只读：连接数据库、打印将写入的数据计划，不写任何行
  *   node scripts/seed-demo.mjs --help
- *   日常干净演示用 `pnpm db:reset`（= node scripts/reset-demo.mjs --yes，先清空业务表再调用本脚本）。
+ *   日常干净演示用 `pnpm db:reset`（= node scripts/reset-demo.mjs --yes，清空两个演示工作区后调用本脚本）。
  *
  * 环境变量：DATABASE_URL（默认 postgres://localhost:5432/crm）、DATABASE_SSL（true/false）。
  * 会尝试读取仓库根目录 .env.local，已存在的 process.env 优先。
@@ -165,16 +164,18 @@ export async function openDatabase() {
   return { client, target: maskedDbTarget(connectionString) };
 }
 
+// 演示脚本仅允许调用者明确指定专用演示库。
+export async function assertDemoDatabase(client) {
+  const actual = (await client.query('SELECT current_database() AS name')).rows[0].name;
+  const expected = process.env.ORBIT_DEMO_DATABASE_NAME;
+  if (!expected || expected !== actual || !/^orbit_demo_[a-z0-9_]+$/.test(actual)) {
+    throw new Error('拒绝演示数据写入：请将 ORBIT_DEMO_DATABASE_NAME 显式设为当前 orbit_demo_ 开头的专用数据库名。');
+  }
+}
+
 function qIdent(name) {
   // 仅用于本文件内的常量表名/列名；不接受外部输入
   return `"${name}"`;
-}
-
-async function appendDemoNamespaceFilter(client, table) {
-  const prefix = DEMO_ID_PREFIX[table];
-  if (!prefix) throw new Error(`未定义演示 ID 前缀：${table}`);
-  const result = await client.query(`DELETE FROM ${qIdent(table)} WHERE id::text LIKE $1`, [`${prefix}-%`]);
-  return result.rowCount ?? 0;
 }
 
 async function insertRows(client, table, rows) {
@@ -183,7 +184,7 @@ async function insertRows(client, table, rows) {
     const columns = Object.keys(row);
     const placeholders = columns.map((_, index) => `$${index + 1}`).join(', ');
     await client.query(
-      `INSERT INTO ${qIdent(table)} (${columns.map(qIdent).join(', ')}) VALUES (${placeholders})`,
+      `INSERT INTO ${qIdent(table)} (${columns.map(qIdent).join(', ')}) VALUES (${placeholders}) ON CONFLICT (id) DO NOTHING`,
       columns.map((column) => row[column]),
     );
   }
@@ -304,9 +305,6 @@ async function ensureWorkspaces(client) {
       row = await readWorkspaceBySlug(client, slug);
     }
     if (!row) throw new Error(`无法创建或读取工作区（slug=${slug}），请检查 workspaces 表/迁移。`);
-    if (row.name !== name) {
-      await client.query(`UPDATE workspaces SET name = $2 WHERE id = $1`, [row.id, name]);
-    }
     return row.id;
   };
   const defaultId = await ensure(WORKSPACE_DEFAULT_SLUG, WORKSPACE_DEFAULT_ID, WORKSPACE_DEFAULT_NAME);
@@ -315,7 +313,7 @@ async function ensureWorkspaces(client) {
 }
 
 /** 只读解析工作区 id（dry-run 用；不存在则返回常量 id 并标记 exists=false，不写库） */
-async function readWorkspaceIds(client) {
+export async function readWorkspaceIds(client) {
   const defaultRow = await readWorkspaceBySlug(client, WORKSPACE_DEFAULT_SLUG);
   const emptyRow = await readWorkspaceBySlug(client, WORKSPACE_EMPTY_SLUG);
   return {
@@ -327,49 +325,34 @@ async function readWorkspaceIds(client) {
 
 /** 幂等确保演示 profile：dev 用户（默认工作区 owner）+ 租户 B（隔离验收用） */
 async function ensureProfiles(client) {
-  const ensure = async (id, email, name, { refresh = false } = {}) => {
-    const existing = await client.query(`SELECT id FROM profiles WHERE id = $1`, [id]);
-    if (existing.rows.length) {
-      // 租户 B 的 profile 邮箱可能被调试头（X-Debug-Profile-Id）临时改写，seed 时拉回固定值
-      if (refresh) {
-        await client.query(`UPDATE profiles SET email = $2, name = $3 WHERE id = $1`, [id, email, name]);
-      }
-      return;
-    }
-    await client.query(
-      `INSERT INTO profiles (id, email, name, "createdAt") VALUES ($1, $2, $3, now())
-       ON CONFLICT DO NOTHING`,
+  const created = {};
+  for (const [key, id, email, name] of [
+    ['dev', DEV_USER_ID, DEV_USER_EMAIL, DEV_USER_NAME],
+    ['tenantB', DEMO_USER_B_ID, DEMO_USER_B_EMAIL, DEMO_USER_B_NAME],
+  ]) {
+    const result = await client.query(
+      `INSERT INTO profiles (id, email, name, "createdAt") VALUES ($1, $2, $3, now()) ON CONFLICT DO NOTHING RETURNING id`,
       [id, email, name],
     );
-  };
-  await ensure(DEV_USER_ID, DEV_USER_EMAIL, DEV_USER_NAME);
-  await ensure(DEMO_USER_B_ID, DEMO_USER_B_EMAIL, DEMO_USER_B_NAME, { refresh: true });
+    created[key] = result.rowCount > 0;
+  }
+  return created;
 }
 
-/** 幂等确保 membership：dev=owner@default；租户B=member@default + owner@empty-demo（角色闸门验收） */
-async function ensureMemberships(client, { defaultId, emptyId }) {
-  const upsert = async (id, workspaceId, userId, role) => {
+async function ensureMemberships(client, { defaultId, emptyId }, created) {
+  const insert = async (id, workspaceId, userId, role) => {
     await client.query(
-      `INSERT INTO memberships (id, "workspaceId", "userId", role, "createdAt")
-       VALUES ($1, $2, $3, $4, now())
-       ON CONFLICT ("userId", "workspaceId") DO UPDATE SET role = EXCLUDED.role`,
+      `INSERT INTO memberships (id, "workspaceId", "userId", role, "createdAt") VALUES ($1, $2, $3, $4, now()) ON CONFLICT DO NOTHING`,
       [id, workspaceId, userId, role],
     );
   };
-  await upsert(MEMBERSHIP_DEV_DEFAULT_ID, defaultId, DEV_USER_ID, 'owner');
-  await upsert(MEMBERSHIP_B_DEFAULT_ID, defaultId, DEMO_USER_B_ID, 'member');
-  await upsert(MEMBERSHIP_B_EMPTY_ID, emptyId, DEMO_USER_B_ID, 'owner');
-}
-
-/**
- * empty-demo 是「隔离验收专用」工作区：保证它没有任何业务数据（含管道阶段）。
- * 目的：verify-tenancy 可以断言 B 的 9 组端点全空；也避免误操作后脏数据让验收不稳定。
- */
-async function ensureEmptyWorkspaceClean(client, emptyId) {
-  for (const table of WORKSPACE_SCOPED_TABLES) {
-    await client.query(`DELETE FROM ${qIdent(table)} WHERE "workspaceId" = $1`, [emptyId]);
+  if (created.dev) await insert(MEMBERSHIP_DEV_DEFAULT_ID, defaultId, DEV_USER_ID, 'owner');
+  if (created.tenantB) {
+    await insert(MEMBERSHIP_B_DEFAULT_ID, defaultId, DEMO_USER_B_ID, 'member');
+    await insert(MEMBERSHIP_B_EMPTY_ID, emptyId, DEMO_USER_B_ID, 'owner');
   }
 }
+
 
 // ---------------------------------------------------------------------------
 // 复盘契约字段探测（后端 task-2：closedAt / lostReason / stageEnteredAt）
@@ -615,7 +598,7 @@ export function buildPlan({ stages, columnTypes, workspaceIds }) {
       if (!stageByName.has(name)) {
         throw new Error(
           `管道阶段缺少「${name}」。当前阶段：${stages.map((stage) => stage.name).join(', ')}。` +
-            '请先让应用完成 pipeline_stages 初始化（pnpm dev 首请求），或清空 pipeline_stages 后由本脚本补默认 7 阶段。',
+            '请检查迁移及当前管道阶段配置。',
         );
       }
     }
@@ -927,16 +910,7 @@ export function buildPlan({ stages, columnTypes, workspaceIds }) {
 // 写入与输出
 // ---------------------------------------------------------------------------
 
-async function deleteDemoRows(client) {
-  let deleted = 0;
-  for (const table of BUSINESS_TABLES) {
-    deleted += await appendDemoNamespaceFilter(client, table);
-  }
-  return deleted;
-}
-
 async function applyPlan(client, plan) {
-  await deleteDemoRows(client);
   await insertRows(client, 'companies', plan.companies);
   await insertRows(client, 'people', plan.people);
   await insertRows(client, 'opportunities', plan.opportunities);
@@ -946,7 +920,7 @@ async function applyPlan(client, plan) {
   await insertRows(client, 'emails', plan.emails);
   await insertRows(client, 'activities', plan.activities);
   // empty-demo 是隔离验收专用工作区：保持 9 张业务表全空（含管道阶段）
-  await ensureEmptyWorkspaceClean(client, plan.workspaceIds.emptyId);
+  // 保留空工作区中使用者创建的数据。
 }
 
 function planSummary(plan) {
@@ -992,7 +966,7 @@ function printSummary(plan, { dryRun = false, target }) {
         .map(([kind]) => kind)
     : [];
   console.log(`  工作区 A    default（全量演示）      id=${ws.defaultId}${pending.includes('default') ? '（dry-run：尚未创建，执行时会创建）' : ''}`);
-  console.log(`  工作区 B    empty-demo（空数据，隔离验收） id=${ws.emptyId}${pending.includes('empty') ? '（dry-run：尚未创建，执行时会创建）' : ''}`);
+  console.log(`  工作区 B    empty-demo（首次创建时为空） id=${ws.emptyId}${pending.includes('empty') ? '（dry-run：尚未创建，执行时会创建）' : ''}`);
   console.log('  成员关系    dev=owner@default；tenant-b=member@default / owner@empty-demo');
   if (missing.length) {
     console.log('');
@@ -1029,9 +1003,9 @@ async function countNonDemoRows(client) {
 
 /** 在同一事务内执行：身份/工作区/成员 → 阶段 → 契约列 → 构建 → 写入。调用方负责 BEGIN/COMMIT。 */
 export async function seedDemoOnClient(client, { log = console.log } = {}) {
-  await ensureProfiles(client);
+  const createdProfiles = await ensureProfiles(client);
   const workspaceIds = await ensureWorkspaces(client);
-  await ensureMemberships(client, workspaceIds);
+  await ensureMemberships(client, workspaceIds, createdProfiles);
   const stages = await ensureStages(client, workspaceIds.defaultId);
   const columnTypes = await readOpportunityColumnTypes(client);
   const plan = buildPlan({ stages, columnTypes, workspaceIds });
@@ -1070,6 +1044,7 @@ export async function runSeed({ dryRun = false } = {}) {
       printSummary(plan, { dryRun: true, target });
       return plan;
     }
+    await assertDemoDatabase(client);
     await client.query('BEGIN');
     try {
       const plan = await seedDemoOnClient(client, { log: console.log });
@@ -1088,7 +1063,7 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   if (args.has('--help') || args.has('-h')) {
     console.log(`用法：
-  node scripts/seed-demo.mjs              写入/重建演示数据（幂等，固定 UUID 命名空间）
+  node scripts/seed-demo.mjs              补齐演示数据（固定 UUID，不覆盖已有记录）
   node scripts/seed-demo.mjs --dry-run    只读：打印数据计划，不做任何写入
   node scripts/seed-demo.mjs --help       显示帮助
 

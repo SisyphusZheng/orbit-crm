@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// 这些用例只读取环境变量，不创建 Supabase 客户端或访问 Profile 实体。
+vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn() }));
+vi.mock('../entities/profile', () => ({ Profile: class Profile {} }));
+
 /**
  * 认证配置的「fail-fast」行为测试。
  * auth.ts 在模块级缓存了配置校验结果，因此每个用例都要 resetModules 后动态 import。
@@ -8,11 +12,6 @@ async function loadAuth() {
   vi.resetModules();
   const mod = await import('@/server/middleware/auth');
   return mod;
-}
-
-async function loadAppError() {
-  vi.resetModules();
-  return (await import('@/server/errors')).AppError;
 }
 
 beforeEach(() => {
@@ -32,15 +31,13 @@ afterEach(() => {
 
 describe('认证配置开关', () => {
   it('isAuthConfigured 需要 URL + service key 同时存在', async () => {
-    let auth = await loadAuth();
+    const auth = await loadAuth();
     expect(auth.isAuthConfigured()).toBe(false);
 
     vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
-    auth = await loadAuth();
     expect(auth.isAuthConfigured()).toBe(false);
 
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-key');
-    auth = await loadAuth();
     expect(auth.isAuthConfigured()).toBe(true);
   });
 
@@ -70,14 +67,13 @@ describe('assertRuntimeConfigOrThrow（生产 fail-fast）', () => {
 
   it('生产缺少 Supabase 配置 → 503', async () => {
     vi.stubEnv('APP_ENV', 'production');
-    const [auth, AppError] = await Promise.all([loadAuth(), loadAppError()]);
+    const auth = await loadAuth();
+    const { AppError } = await import('@/server/errors');
     expect(() => auth.assertRuntimeConfigOrThrow()).toThrow(AppError);
-    expect(() => auth.assertRuntimeConfigOrThrow()).toThrow(/缺少 SUPABASE_URL/);
-    try {
-      auth.assertRuntimeConfigOrThrow();
-    } catch (error) {
-      expect((error as InstanceType<typeof AppError>).status).toBe(503);
-    }
+    expect(() => auth.assertRuntimeConfigOrThrow()).toThrow(expect.objectContaining({
+      status: 503,
+      message: expect.stringContaining('缺少 SUPABASE_URL'),
+    }));
   });
 
   it('生产设置 ALLOW_DEV_BYPASS=true → 503（禁止裸奔）', async () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { stageLabel } from '@/components/records/stage-label';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -35,7 +36,7 @@ import {
   type Person,
   type PipelineStage,
 } from '@/lib/types';
-import { opportunityCreateSchema } from '@/server/api/schemas';
+import { MAX_OPPORTUNITY_AMOUNT, opportunityCreateSchema } from '@/server/api/schemas';
 
 type FormValues = z.input<typeof opportunityCreateSchema>;
 
@@ -64,7 +65,7 @@ export function OpportunityDialog({
       amount: null,
       companyId: null,
       contactId: null,
-      expectedCloseDate: '',
+      expectedCloseDate: null,
     },
   });
 
@@ -102,7 +103,7 @@ export function OpportunityDialog({
               amount: defaultValues.amount,
               companyId: defaultValues.companyId,
               contactId: defaultValues.contactId,
-              expectedCloseDate: defaultValues.expectedCloseDate ?? '',
+              expectedCloseDate: defaultValues.expectedCloseDate ?? null,
             }
           : {
               name: '',
@@ -110,7 +111,7 @@ export function OpportunityDialog({
               amount: null,
               companyId: null,
               contactId: null,
-              expectedCloseDate: '',
+              expectedCloseDate: null,
             },
       );
     }
@@ -150,42 +151,43 @@ export function OpportunityDialog({
         >
           <div className="col-span-2 space-y-1.5">
             <Label htmlFor="opportunity-name">商机名称 *</Label>
-            <Input id="opportunity-name" placeholder="例如：Acme 年度采购合同" {...form.register('name')} />
+            <Input id="opportunity-name" placeholder="例如：Acme 年度采购合同" maxLength={160} aria-invalid={Boolean(form.formState.errors.name)} aria-describedby={form.formState.errors.name ? "opportunity-name-error" : undefined} {...form.register('name')} />
             {form.formState.errors.name && (
-              <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+              <p id="opportunity-name-error" role="alert" className="text-xs text-destructive">{form.formState.errors.name.message}</p>
             )}
           </div>
           <div className="space-y-1.5">
-            <Label>阶段 *</Label>
+            <Label htmlFor="opportunity-stage">阶段 *</Label>
             <Select value={selectedStageId} onValueChange={(value) => form.setValue('stageId', value, { shouldValidate: true })}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="opportunity-stage" aria-invalid={Boolean(form.formState.errors.stageId)} aria-describedby={form.formState.errors.stageId ? "opportunity-stage-error" : undefined} className="w-full">
                 <SelectValue placeholder="选择阶段" />
               </SelectTrigger>
               <SelectContent>
                 {stagesQuery.data?.map((stage) => (
                   <SelectItem key={stage.id} value={stage.id}>
-                    {stage.name}
+                    {stageLabel(stage.name)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             {form.formState.errors.stageId && (
-              <p className="text-xs text-destructive">{form.formState.errors.stageId.message}</p>
+              <p id="opportunity-stage-error" role="alert" className="text-xs text-destructive">{form.formState.errors.stageId.message}</p>
             )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="opportunity-amount">金额（¥）</Label>
-            <Input id="opportunity-amount" type="number" min="0" step="0.01" {...form.register('amount')} />
+            <Input id="opportunity-amount" type="number" min="0" step="0.01" max={MAX_OPPORTUNITY_AMOUNT} aria-invalid={Boolean(form.formState.errors.amount)} aria-describedby={form.formState.errors.amount ? "opportunity-amount-error" : undefined} {...form.register('amount')} />
+            {form.formState.errors.amount && <p id="opportunity-amount-error" role="alert" className="text-xs text-destructive">{form.formState.errors.amount.message}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label>公司</Label>
+            <Label htmlFor="opportunity-company">公司</Label>
             <Select
               value={selectedCompanyId ?? NONE}
               onValueChange={(value) =>
                 form.setValue('companyId', value === NONE ? null : value, { shouldValidate: true })
               }
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="opportunity-company" className="w-full">
                 <SelectValue placeholder="选择公司" />
               </SelectTrigger>
               <SelectContent>
@@ -199,14 +201,14 @@ export function OpportunityDialog({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>主要联系人</Label>
+            <Label htmlFor="opportunity-contact">主要联系人</Label>
             <Select
               value={selectedContactId ?? NONE}
               onValueChange={(value) =>
                 form.setValue('contactId', value === NONE ? null : value, { shouldValidate: true })
               }
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="opportunity-contact" className="w-full">
                 <SelectValue placeholder="选择联系人" />
               </SelectTrigger>
               <SelectContent>

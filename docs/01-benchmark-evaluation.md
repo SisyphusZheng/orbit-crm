@@ -26,10 +26,10 @@
 
 ### 2.2 多租户边界（最小切片：workspace 隔离，已实现）
 
-- **数据隔离**：9 张业务表（companies / people / opportunities / notes / tasks / activities / favorites / emails / pipeline_stages）都挂 `"workspaceId"`；API 通过 `X-Workspace-Id` 选择工作区，缺省取当前用户第一个 membership；无 membership → 403，跨租户按 id 取记录 → 404。实现路径：`src/server/middleware/workspace.ts`、`src/server/services/*`（查询/写入按 workspaceId 过滤）、迁移 `src/server/db/migrations/002_workspaces.sql`。
+- **数据隔离**：9 张业务表（companies / people / opportunities / notes / tasks / activities / favorites / emails / pipeline_stages）都挂 `"workspaceId"`；API 通过 `X-Workspace-Id` 选择工作区，缺省取当前用户第一个 membership；无 membership → 403，跨租户按 id 取记录 → 404。实现路径：`src/server/middleware/workspace.ts`、`src/server/services/*`（查询/写入按 workspaceId 过滤）、迁移 `002_workspaces.sql` 回填工作区，`003_workspace_relationships.sql` 为联系人和商机的四组引用增加含 `workspaceId` 的复合外键。
 - **角色闸门（最小）**：owner / admin / member 三档；删除公司/联系人/商机仅 owner|admin，member 403；其余写操作 member 允许。角色在 workspace 级，无记录级 owner 权限。
 - **默认与验收工作区**：迁移创建 `slug='default'` 默认工作区（存量数据回填目标，dev 用户 owner）；`scripts/seed-demo.mjs` 另建 `slug='empty-demo'` 空工作区（租户 B owner），`scripts/verify-tenancy.mjs` 用 A/B 双身份验证 9 组端点、跨租户 404、member 403/owner 成功、dashboard 新字段。
-- **仍是演示/切片形态**：无成员邀请 UI、无设置页、无 RLS（应用层过滤是当前唯一强制层，RLS 列为可选加固）；注册默认关闭（`ALLOW_SIGNUP` 默认 false），未登记 profiles 的新 auth 用户 403（`src/server/middleware/auth.ts`）。
+- **仍是演示/切片形态**：无成员邀请 UI、无设置页、无 RLS（读取由应用层授权控制，关键关联由复合外键补充约束）；注册默认关闭（`ALLOW_SIGNUP` 默认 false），未登记 profiles 的新 auth 用户 403（`src/server/middleware/auth.ts`）。
 - 验收命令：`APP_ENV=development pnpm dev` + `node scripts/verify-tenancy.mjs`。
 
 ### 2.3 明确不做（当前阶段）
@@ -46,7 +46,7 @@
 ### 2.4 与 Twenty 的关系与差异化
 
 - **参考的部分**：侧边栏 + 表格 + 看板 + 命令面板的交互范式、数据驱动的 `pipeline_stages`、记录抽屉 + 时间线；独立实现，不复制代码（AGPL-3.0 下参考功能与交互合规）。
-- **可讲的差异化**：① Resend 出站 + Cloudflare Email Routing 入站的邮件全链路，差异点在「provider 级、无需成员自有邮箱/IMAP 配置」，实现含 svix 验签、入站共享密钥、按发件人反查联系人挂时间线；与 Twenty 官方文档（docs.twenty.com，2026-11-23 核对）一致：其支持 Gmail/Microsoft OAuth + IMAP/SMTP/CalDAV + 多邮箱；本项目的差异点是 provider 级链路（无需成员自有邮箱/IMAP 配置），代价是无线程/附件存储/日历；② Cloudflare Workers + Hyperdrive + TypeORM 单请求 DataSource 的部署解法（`src/server/db/data-source.ts`、docs/03）。
+- **可讲的差异化**：① Resend 出站 + Cloudflare Email Routing 入站的邮件全链路，差异点在「provider 级、无需成员自有邮箱/IMAP 配置」，实现含 svix 验签、入站共享密钥、按 SMTP 信封收件地址确定工作区，再在该工作区匹配发件人并挂到时间线；与 Twenty 官方文档（docs.twenty.com，2026-11-23 核对）一致：其支持 Gmail/Microsoft OAuth + IMAP/SMTP/CalDAV + 多邮箱；本项目的差异点是 provider 级链路（无需成员自有邮箱/IMAP 配置），代价是无线程/附件存储/日历；② Cloudflare Workers + Hyperdrive + TypeORM 单请求 DataSource 的部署解法（`src/server/db/data-source.ts`、docs/03）。
 - **明示借鉴范围**：⌘K、收藏、时间线、阶段看板与 Twenty 思路一致，本项目为独立实现，未复制其代码（AGPL-3.0 下参考功能与交互合规）。
 
 ### 2.5 验收口径
@@ -104,8 +104,8 @@
 | **P2** | 客户公海 / 商机审批流 | 规划（当前切片下明确不做；需成员分配 UI） |
 | **P2** | 成员管理 / 邀请 UI、Supabase RLS 纵深 | 规划 |
 | **P2** | 邮件序列 | 规划 |
-| 工程 | 生产迁移（migrations + db-migrate） | 已实现（`src/server/db/migrations/001_init.sql` + `002_workspaces.sql`、`scripts/db-migrate.mjs`，多文件幂等） |
-| 工程 | 测试 / CI | 已实现（vitest 7 文件 / 59 用例 + GitHub Actions lint/typecheck/test/build） |
+| 工程 | 生产迁移（migrations + db-migrate） | 已实现（`src/server/db/migrations/` 下的 001–003 及 `scripts/db-migrate.mjs`） |
+| 工程 | 测试 / CI | 已实现（GitHub Actions 静态检查、构建、单元测试、迁移、租户验收与 Playwright 商机流程） |
 
 ## 六、来源
 

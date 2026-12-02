@@ -34,14 +34,14 @@ export function PageHeader({
   const Icon = icon ?? TITLE_ICONS[title];
 
   return (
-    <div className="flex items-start justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b pb-5">
       <div className="flex min-w-0 items-start gap-2">
         {Icon ? (
-          <Icon className="mt-1.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <Icon className="mt-2 size-5 shrink-0 text-primary" aria-hidden="true" />
         ) : null}
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
-          {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
+          {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
         </div>
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

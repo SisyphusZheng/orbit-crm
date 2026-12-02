@@ -1,5 +1,6 @@
 'use client';
 
+import { personName } from '@/lib/types';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -94,7 +95,7 @@ export function PersonDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {isEdit ? `编辑「${defaultValues?.firstName ?? ''} ${defaultValues?.lastName ?? ''}」` : '新建联系人'}
+            {isEdit ? `编辑「${defaultValues ? personName(defaultValues) : ''}」` : '新建联系人'}
           </DialogTitle>
         </DialogHeader>
         <form
@@ -103,36 +104,40 @@ export function PersonDialog({
         >
           <div className="space-y-1.5">
             <Label htmlFor="person-first-name">名 *</Label>
-            <Input id="person-first-name" placeholder="三" {...form.register('firstName')} />
+            <Input id="person-first-name" placeholder="三" maxLength={60} aria-invalid={Boolean(form.formState.errors.firstName)} aria-describedby={form.formState.errors.firstName ? "person-first-name-error" : undefined} {...form.register('firstName')} />
             {form.formState.errors.firstName && (
-              <p className="text-xs text-destructive">{form.formState.errors.firstName.message}</p>
+              <p id="person-first-name-error" role="alert" className="text-xs text-destructive">{form.formState.errors.firstName.message}</p>
             )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="person-last-name">姓</Label>
-            <Input id="person-last-name" placeholder="张" {...form.register('lastName')} />
+            <Input id="person-last-name" placeholder="张" maxLength={200} aria-invalid={Boolean(form.formState.errors.lastName)} aria-describedby={form.formState.errors.lastName ? "person-last-name-error" : undefined} {...form.register('lastName')} />
+            {form.formState.errors.lastName && <p id="person-last-name-error" role="alert" className="text-xs text-destructive">{form.formState.errors.lastName.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="person-email">邮箱</Label>
-            <Input id="person-email" type="email" placeholder="san@acme.com" {...form.register('email')} />
+            <Input id="person-email" type="email" placeholder="san@acme.com" maxLength={200} aria-invalid={Boolean(form.formState.errors.email)} aria-describedby={form.formState.errors.email ? "person-email-error" : undefined} {...form.register('email')} />
+            {form.formState.errors.email && <p id="person-email-error" role="alert" className="text-xs text-destructive">{form.formState.errors.email.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="person-phone">电话</Label>
-            <Input id="person-phone" placeholder="138****" {...form.register('phone')} />
+            <Input id="person-phone" placeholder="138****" maxLength={200} aria-invalid={Boolean(form.formState.errors.phone)} aria-describedby={form.formState.errors.phone ? "person-phone-error" : undefined} {...form.register('phone')} />
+            {form.formState.errors.phone && <p id="person-phone-error" role="alert" className="text-xs text-destructive">{form.formState.errors.phone.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="person-job-title">职位</Label>
-            <Input id="person-job-title" placeholder="采购总监" {...form.register('jobTitle')} />
+            <Input id="person-job-title" placeholder="采购总监" maxLength={200} aria-invalid={Boolean(form.formState.errors.jobTitle)} aria-describedby={form.formState.errors.jobTitle ? "person-job-title-error" : undefined} {...form.register('jobTitle')} />
+            {form.formState.errors.jobTitle && <p id="person-job-title-error" role="alert" className="text-xs text-destructive">{form.formState.errors.jobTitle.message}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label>所属公司</Label>
+            <Label htmlFor="person-company">所属公司</Label>
             <Select
               value={selectedCompanyId ?? NONE}
               onValueChange={(value) =>
                 form.setValue('companyId', value === NONE ? null : value, { shouldValidate: true })
               }
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="person-company" className="w-full">
                 <SelectValue placeholder="选择公司" />
               </SelectTrigger>
               <SelectContent>

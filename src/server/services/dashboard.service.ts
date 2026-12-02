@@ -47,7 +47,7 @@ export interface DashboardStats {
   wonThisMonthAmount: number;
   /** 即将到期商机：非终态且 expectedCloseDate 落在 [今天, 今天 + 7 天]（含两端）；空值与已过期日期不计 */
   dueSoonOpportunities: number;
-  /** 逾期任务：status='open' 且 dueAt < now()；dueAt 为空不计 */
+  /** 逾期任务：status='open' 且 dueAt 早于所选时区当日零点；dueAt 为空不计 */
   overdueTasks: number;
 }
 
@@ -81,6 +81,7 @@ function round1(value: number): number {
 export async function getDashboardStats(
   db: DbExecutor,
   workspaceId: string,
+  dayStart?: string,
 ): Promise<DashboardStats> {
   const [companies, people, openOpportunities, openTasks] = await Promise.all([
     repository(db, Company).count({ where: { workspaceId } }),
@@ -172,12 +173,12 @@ export async function getDashboardStats(
                 AND o."expectedCloseDate" BETWEEN CURRENT_DATE AND CURRENT_DATE + 7
             )::int AS "dueSoonOpportunities",
             (SELECT COUNT(*) FROM tasks t
-              WHERE t."workspaceId" = $1 AND t.status = 'open' AND t."dueAt" < now()
+              WHERE t."workspaceId" = $1 AND t.status = 'open' AND t."dueAt" < COALESCE($2::timestamptz, date_trunc('day', now()))
             )::int AS "overdueTasks"
        FROM opportunities o
        JOIN pipeline_stages s ON s.id = o."stageId"
       WHERE o."workspaceId" = $1`,
-    [workspaceId],
+    [workspaceId, dayStart ?? null],
   );
 
   const lostReasonRows = await rawQuery<LostReasonRow[]>(

@@ -122,7 +122,7 @@ function CompaniesContent() {
       cell: ({ row }) =>
         row.original.domain ? (
           <span
-            className="inline-flex max-w-[15rem] items-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground/80"
+            className="inline-flex max-w-[15rem] items-center text-sm text-muted-foreground"
             title={row.original.domain}
           >
             <span className="truncate">{row.original.domain}</span>
@@ -158,7 +158,7 @@ function CompaniesContent() {
       enableSorting: false,
       cell: ({ row }) => (
         <div
-          className="pointer-events-none flex justify-end gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+          className="pointer-events-none max-sm:pointer-events-auto max-sm:opacity-100 flex justify-end gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
           onClick={(event) => event.stopPropagation()}
         >
           <Button

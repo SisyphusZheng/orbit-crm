@@ -13,8 +13,8 @@ export default function AppError({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-md">
+    <div className="auth-page">
+      <Card className="auth-card w-full max-w-md">
         <CardHeader>
           <div className="flex items-center gap-2">
             <AlertTriangle className="size-5 text-destructive" />

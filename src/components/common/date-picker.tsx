@@ -56,7 +56,7 @@ export function DatePicker({
           id={id}
           type="button"
           disabled={disabled}
-          aria-label={ariaLabel}
+          aria-label={`${value || placeholder}${value && !hideActionHint ? ' 修改' : ''}，${ariaLabel}`}
           aria-haspopup="dialog"
           aria-expanded={open}
           className={cn(

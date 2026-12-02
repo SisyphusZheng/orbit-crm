@@ -3,7 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** 页面级加载骨架：用于 Suspense fallback / loading.tsx，保证首屏没有空白跳变 */
 export function PageLoading({ title, rows = 6 }: { title?: string; rows?: number }) {
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
+    <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-5 sm:px-7 sm:py-7 xl:px-10">
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-1">
           {title ? (

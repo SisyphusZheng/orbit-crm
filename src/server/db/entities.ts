@@ -1,5 +1,6 @@
 import { Activity } from '../entities/activity';
 import { Company } from '../entities/company';
+import { Contract } from '../entities/contract';
 import { Email } from '../entities/email';
 import { Membership } from '../entities/membership';
 import { Favorite } from '../entities/favorite';
@@ -17,6 +18,7 @@ export const entities = [
   Workspace,
   Membership,
   Company,
+  Contract,
   Person,
   PipelineStage,
   Opportunity,

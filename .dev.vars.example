@@ -4,7 +4,11 @@
 # OpenNext 在 workerd 中强制 NODE_ENV=production，无法用环境区分「本地预览」，
 # 因此本地预览显式打开开发直通（固定开发用户，免登录）。
 NODE_ENV=production
-ALLOW_DEV_BYPASS=true
+APP_ENV=development
 
 # 本地预览连接 Supabase（可选；留空则只依赖 Hyperdrive 指向的本地 PG）
 SUPABASE_SERVICE_ROLE_KEY=
+
+# 本地收件测试可设置与 Email Worker 一致的共享密钥及 SMTP 收件地址映射
+INBOUND_SECRET=
+INBOUND_WORKSPACE_ROUTES=

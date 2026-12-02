@@ -5,7 +5,9 @@ import {
   Building2,
   Check,
   ChevronDown,
+  FileText,
   LayoutDashboard,
+  Orbit,
   ListTodo,
   LogOut,
   Search,
@@ -36,6 +38,7 @@ const NAV_ITEMS = [
   { href: '/companies', label: '公司', icon: Building2 },
   { href: '/people', label: '联系人', icon: Users },
   { href: '/deals', label: '商机', icon: Target },
+  { href: '/contracts', label: '合同台账', icon: FileText },
   { href: '/tasks', label: '任务', icon: ListTodo },
 ] as const;
 
@@ -59,11 +62,6 @@ const FALLBACK_WORKSPACE: WorkspaceSummary = {
   slug: 'default',
   role: 'owner',
 };
-
-/** 工作区头像首字母（中文取第一个字，英文取首字母大写） */
-function workspaceInitial(name: string): string {
-  return Array.from(name.trim())[0]?.toUpperCase() ?? 'O';
-}
 
 export function Sidebar({
   me,
@@ -102,7 +100,7 @@ export function Sidebar({
   function switchWorkspace(workspace: WorkspaceSummary) {
     if (workspace.id === currentWorkspace.id) return;
     // 切换租户需要把 workspaceId 写进全站请求头并失效所有查询，属于下一轮能力
-    toast.info('工作区切换即将开放', {
+    toast.info('工作区切换尚未启用', {
       description: `当前仍保持在「${currentWorkspace.name}」`,
     });
   }
@@ -110,23 +108,23 @@ export function Sidebar({
   const displayName = me?.name ?? me?.email ?? '';
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <aside className="orbit-sidebar flex h-full w-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       {/* workspace 切换器：当前工作区 + 头像首字母 + chevron（Twenty 式顶部） */}
       <div className="px-2 pt-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label={`切换工作区（当前：${currentWorkspace.name}）`}
+              title="选择工作区"
               className="flex w-full items-center gap-2 rounded-[6px] px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
-                {workspaceInitial(currentWorkspace.name)}
+                <Orbit className="size-5" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-sm font-semibold">{currentWorkspace.name}</span>
+                <span className="block truncate text-base font-semibold">Orbit CRM</span>
                 <span className="block truncate text-[11px] text-muted-foreground">
-                  Orbit CRM · 销售工作台
+                  {currentWorkspace.name}
                 </span>
               </span>
               <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -148,7 +146,7 @@ export function Sidebar({
                   onSelect={() => switchWorkspace(workspace)}
                 >
                   <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-semibold">
-                    {workspaceInitial(workspace.name)}
+                    {Array.from(workspace.name)[0]}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
                   {workspace.id === currentWorkspace.id ? (
@@ -165,12 +163,13 @@ export function Sidebar({
         {/* 搜索入口：打开 ⌘K 命令面板，保持快捷键行为不变 */}
         <button
           type="button"
+          data-open-search
           onClick={requestOpenCommandPalette}
-          aria-label="打开命令面板（⌘K）"
+          title="搜索记录（⌘K）"
           className="mt-0.5 flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           <Search className="size-4 shrink-0" aria-hidden="true" />
-          <span className="flex-1 text-left">搜索…</span>
+          <span className="flex-1 text-left">搜索记录</span>
           <kbd className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-sans text-[10px] leading-none text-muted-foreground-weak">
             ⌘K
           </kbd>
@@ -191,7 +190,7 @@ export function Sidebar({
                 aria-current={active ? 'page' : undefined}
                 className={`flex h-9 items-center gap-2.5 rounded-[6px] px-2 text-sm transition-colors ${
                   active
-                    ? 'bg-accent font-medium text-foreground'
+                    ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                 }`}
               >

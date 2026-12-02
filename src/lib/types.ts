@@ -185,5 +185,8 @@ export interface SearchResults {
   opportunities: Array<{ id: string; name: string; subtitle: string | null }>;
 }
 
-export const personName = (person: Pick<Person, 'firstName' | 'lastName'>) =>
-  `${person.firstName} ${person.lastName ?? ''}`.trim();
+export function personName(person: Pick<Person, 'firstName' | 'lastName'>): string {
+  const given = person.firstName.trim();
+  const family = person.lastName?.trim() ?? '';
+  return /^[\p{Script=Han}]+$/u.test(given + family) ? family + given : [given, family].filter(Boolean).join(' ');
+}

@@ -21,6 +21,7 @@ export const queryKeys = {
     list: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc') =>
       ['companies', page, search, sortBy ?? null, order ?? null] as const,
     select: ['companies', 'all-for-select'] as const,
+    contractOptions: (page: number, search: string) => ['companies', 'contract-options', page, search] as const,
   },
   people: {
     all: ['people'] as const,
@@ -30,9 +31,17 @@ export const queryKeys = {
   },
   deals: {
     all: ['deals'] as const,
+    companyOptions: (companyId: string | undefined, page: number, search: string) =>
+      ['deals', 'contract-options', companyId ?? null, page, search] as const,
     kanban: ['deals', 'kanban'] as const,
     table: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc') =>
       ['deals', 'table', page, search, sortBy ?? null, order ?? null] as const,
+  },
+  contracts: {
+    all: ['contracts'] as const,
+    list: (page: number, search: string, sortBy?: string, order?: 'asc' | 'desc') =>
+      ['contracts', 'list', page, search, sortBy ?? null, order ?? null] as const,
+    detail: (id: string) => ['contracts', 'detail', id] as const,
   },
   tasks: {
     all: ['tasks'] as const,

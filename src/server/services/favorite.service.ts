@@ -1,3 +1,4 @@
+import { personName } from '../../lib/types';
 import { randomUUID } from 'node:crypto';
 import { In } from 'typeorm';
 import { Company } from '../entities/company';
@@ -36,7 +37,7 @@ export async function listFavorites(db: DbExecutor, workspaceId: string, userId:
     const rows = await repository(db, Person).find({ where: { id: In(personIds), workspaceId } });
     for (const row of rows) {
       namesById.set(row.id, {
-        name: `${row.firstName} ${row.lastName ?? ''}`.trim(),
+        name: personName(row),
         subtitle: row.email ?? null,
       });
     }

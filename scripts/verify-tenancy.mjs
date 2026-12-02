@@ -384,6 +384,7 @@ async function main() {
     return;
   }
   if (counts.SKIP > 0) {
+    if (process.argv.includes('--strict')) process.exitCode = 1;
     console.log('');
     console.log(`⚠️ 未完整验收：PASS ${counts.PASS}、SKIP ${counts.SKIP}（原因见上）。`);
     console.log('   核心隔离用例（B 租户空数据 / 跨租户 404 / 角色闸门）需要调试身份，请以');

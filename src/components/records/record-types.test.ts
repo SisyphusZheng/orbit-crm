@@ -28,6 +28,7 @@ describe('记录抽屉的实体映射', () => {
     expect(recordName(company, 'company')).toBe('Acme Corp');
     expect(recordName(opportunity, 'opportunity')).toBe('年度框架协议');
     expect(recordName(person, 'person')).toBe('Ada Lovelace');
+    expect(recordName({ ...person, firstName: '志远', lastName: '高' }, 'person')).toBe('高志远');
     expect(recordName(personNoLastName, 'person')).toBe('Grace');
   });
 

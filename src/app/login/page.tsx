@@ -1,8 +1,9 @@
 'use client';
 
+import { ThemeToggle } from '@/components/common/theme-toggle';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
-import { Hexagon, Loader2 } from 'lucide-react';
+import { Orbit, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -13,7 +14,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -64,38 +64,38 @@ export default function LoginPage() {
     },
   });
 
-  // 演示环境（未接入认证服务）：直接进入系统，不暴露技术细节
+  // 演示环境（未接入认证服务）：直接进入演示工作区，不暴露技术细节
   if (!isSupabaseConfigured) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
-        <Card className="w-full max-w-sm">
-          <CardHeader className="items-center text-center">
-            <div className="mx-auto flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Hexagon className="size-5" />
+      <main className="auth-page"><div className="absolute right-5 top-5"><ThemeToggle /></div>
+        <Card className="auth-card w-full max-w-md">
+          <CardHeader className="gap-3">
+            <div className="mb-4 flex items-center text-primary">
+              <Orbit className="size-12" />
             </div>
-            <CardTitle className="mt-2">Orbit CRM</CardTitle>
+            <h1 className="text-3xl font-semibold">Orbit CRM</h1>
             <CardDescription>
               当前为演示环境，无需登录即可体验。数据仅供演示，请勿录入真实客户信息。
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button className="w-full" onClick={() => router.push('/dashboard')}>
-              进入系统
+              进入演示工作区
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader className="items-center text-center">
-          <div className="mx-auto flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Hexagon className="size-5" />
+    <main className="auth-page"><div className="absolute right-5 top-5"><ThemeToggle /></div>
+      <Card className="auth-card w-full max-w-md">
+        <CardHeader className="gap-3">
+          <div className="mb-4 flex items-center text-primary">
+            <Orbit className="size-12" />
           </div>
-          <CardTitle className="mt-2">登录 Orbit CRM</CardTitle>
+          <h1 className="text-3xl font-semibold">登录 Orbit CRM</h1>
           <CardDescription>使用邮箱与密码登录你的工作区</CardDescription>
         </CardHeader>
         <CardContent>
@@ -105,16 +105,16 @@ export default function LoginPage() {
           >
             <div className="space-y-2">
               <Label htmlFor="email">邮箱</Label>
-              <Input id="email" type="email" placeholder="you@example.com" {...form.register('email')} />
+              <Input id="email" aria-invalid={Boolean(form.formState.errors.email)} aria-describedby={form.formState.errors.email ? "email-error" : undefined} autoComplete="username" type="email" placeholder="you@example.com" {...form.register('email')} />
               {form.formState.errors.email && (
-                <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
+                <p role="alert" id="email-error" className="text-xs text-destructive">{form.formState.errors.email.message}</p>
               )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">密码</Label>
-              <Input id="password" type="password" placeholder="••••••••" {...form.register('password')} />
+              <Input id="password" aria-invalid={Boolean(form.formState.errors.password)} aria-describedby={form.formState.errors.password ? "password-error" : undefined} autoComplete="current-password" type="password" placeholder="••••••••" {...form.register('password')} />
               {form.formState.errors.password && (
-                <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
+                <p role="alert" id="password-error" className="text-xs text-destructive">{form.formState.errors.password.message}</p>
               )}
             </div>
             <div className="flex gap-2">
@@ -139,6 +139,6 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }

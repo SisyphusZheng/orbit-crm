@@ -3,7 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Menu, Orbit } from 'lucide-react';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
 import { api, ApiError, AUTH_UNAUTHORIZED_EVENT } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -28,6 +31,7 @@ export interface Me {
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const [navigationOpen, setNavigationOpen] = useState(false);
 
   const meQuery = useQuery({
     queryKey: queryKeys.me,
@@ -51,15 +55,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [meQuery.error, router]);
 
+  const navigation = (
+    <Sidebar
+      me={meQuery.data ?? null}
+      isLoading={meQuery.isPending}
+      isError={Boolean(meQuery.error)}
+      onRetry={() => void meQuery.refetch()}
+    />
+  );
+
   return (
-    <div className="flex h-screen overflow-hidden bg-background text-foreground">
-      <Sidebar
-        me={meQuery.data ?? null}
-        isLoading={meQuery.isPending}
-        isError={Boolean(meQuery.error)}
-        onRetry={() => void meQuery.refetch()}
-      />
-      <main className="flex-1 overflow-y-auto">{children}</main>
+    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground md:flex-row">
+      <a href="#workspace-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">跳至主内容</a>
+      <div className="hidden w-56 shrink-0 md:block">{navigation}</div>
+      <header className="flex h-14 shrink-0 items-center justify-between border-b bg-sidebar px-4 md:hidden">
+        <span className="flex items-center gap-2 font-semibold"><Orbit className="size-5 text-primary" />Orbit CRM</span>
+        <Sheet open={navigationOpen} onOpenChange={setNavigationOpen}>
+          <SheetTrigger asChild><Button size="icon" variant="ghost" aria-label="打开工作区导航"><Menu /></Button></SheetTrigger>
+          <SheetContent side="left" className="w-72 gap-0 p-0" aria-describedby={undefined}>
+            <SheetTitle className="sr-only">工作区导航</SheetTitle>
+            <div className="h-full pt-12 bg-sidebar" onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest('a, [data-open-search]')) setNavigationOpen(false);
+            }}>{navigation}</div>
+          </SheetContent>
+        </Sheet>
+      </header>
+      <main id="workspace-content" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</main>
       <CommandPalette />
     </div>
   );

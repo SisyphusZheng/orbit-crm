@@ -78,43 +78,17 @@ function PipelineAmountCard({ data }: { data: PipelineBucket[] }) {
             />
           </div>
         ) : (
-          <div role="img" aria-label={`管道金额分布柱状图：${summary}`}>
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={data} margin={CHART_MARGIN}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={GRID_STROKE} />
-                <XAxis
-                  dataKey="name"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ ...AXIS_TICK, fontSize: 11 }}
-                  tickFormatter={(value: string) => stageLabel(String(value))}
-                  interval={0}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={AXIS_TICK}
-                  width={64}
-                  tickFormatter={(value: number) =>
-                    value >= 10000 ? `${Math.round(value / 10000)}万` : String(value)
-                  }
-                />
-                <ChartTooltip
-                  formatter={(value) => [formatAmount(Number(value)), '金额']}
-                  labelFormatter={(label) => stageLabel(String(label))}
-                  contentStyle={TOOLTIP_STYLE}
-                  labelStyle={TOOLTIP_LABEL_STYLE}
-                  itemStyle={TOOLTIP_ITEM_STYLE}
-                  cursor={TOOLTIP_CURSOR}
-                />
-                <Bar dataKey="amount" radius={[6, 6, 0, 0]} maxBarSize={44}>
-                  {data.map((stage) => (
-                    <ChartCell key={stage.stageId} fill={stageColor(stage.name, stage.color)} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <ul aria-label={`各阶段金额：${summary}`} className="space-y-2.5">
+            {data.map((stage) => (
+              <li key={stage.stageId} className="grid grid-cols-[4.4rem_1fr_auto] items-center gap-3 text-sm">
+                <span>{stageLabel(stage.name)}</span>
+                <span className="h-2 overflow-hidden rounded-sm bg-muted" aria-hidden="true">
+                  <span className="block h-full bg-chart-1" style={{ width: `${100 * stage.amount / Math.max(1, ...data.map(item => item.amount))}%` }} />
+                </span>
+                <span className="text-right font-medium tabular-nums">{formatAmount(stage.amount)}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </CardContent>
     </Card>
@@ -178,7 +152,7 @@ function MonthlyTrendCard({ data }: { data: DashboardStats['monthly'] }) {
                 <Bar
                   dataKey="count"
                   radius={[6, 6, 0, 0]}
-                  fill={stageHex('Meeting') ?? 'var(--chart-1)'}
+                  fill={'var(--chart-1)'}
                   maxBarSize={32}
                 />
               </BarChart>

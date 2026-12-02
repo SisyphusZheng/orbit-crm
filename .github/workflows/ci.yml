@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   verify:
-    name: lint / typecheck / test / build
+    name: lint / typecheck / test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,13 +40,8 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      - name: Build
-        run: pnpm build
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
-
   migrations:
-    name: migration idempotency (postgres 17)
+    name: PostgreSQL 17 / tenant checks / browser flow
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -54,17 +49,19 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: crm
+          POSTGRES_DB: orbit_demo_ci
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d crm"
+          --health-cmd "pg_isready -U postgres -d orbit_demo_ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/crm
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/orbit_demo_ci
       DATABASE_SSL: "false"
+      ORBIT_DEMO_DATABASE_NAME: orbit_demo_ci
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,3 +86,42 @@ jobs:
         run: |
           pnpm db:migrate
           pnpm db:migrate
+
+      - name: Verify workspace relationship constraints
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-workspace-relationships.sql
+
+      - name: Seed browser and tenant fixtures
+        run: pnpm db:seed
+
+      - name: Verify demo data safeguards in a separate database
+        run: |
+          createdb --maintenance-db="$DATABASE_URL" orbit_demo_ci_regression
+          DATABASE_URL=postgres://postgres:postgres@localhost:5432/orbit_demo_ci_regression ORBIT_DEMO_DATABASE_NAME=orbit_demo_ci_regression pnpm verify:demo-safety
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: Build
+        run: pnpm build
+
+      - name: Verify browser flow and tenant isolation
+        env:
+          APP_ENV: development
+          BASE_URL: http://127.0.0.1:3000
+          CRM_E2E_TRACE: ${{ runner.temp }}/orbit-e2e-trace.zip
+        run: |
+          pnpm start --hostname 127.0.0.1 > "$RUNNER_TEMP/orbit-next.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          pnpm verify:deal-flow
+          pnpm verify:tenancy --strict
+          pnpm verify:contracts
+
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-browser-diagnostics
+          path: |
+            ${{ runner.temp }}/orbit-e2e-trace.zip
+            ${{ runner.temp }}/orbit-next.log

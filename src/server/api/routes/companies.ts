@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { isConstraintError } from '../../db/constraint-error';
 import { AppError } from '../../errors';
 import { assertWorkspaceRole } from '../../middleware/workspace';
 import {
@@ -52,6 +53,14 @@ export const companiesRouter = new Hono<ApiEnv>()
     // 最小角色闸门：删除公司仅 owner|admin
     assertWorkspaceRole(c.var.workspaceRole, ['owner', 'admin']);
     const db = c.get('db');
-    await companyService.deleteCompany(db, c.var.workspace.id, c.req.param('id'), c.var.profile.id);
+    try {
+      await companyService.deleteCompany(db, c.var.workspace.id, c.req.param('id'), c.var.profile.id);
+    } catch (error) {
+      if (isConstraintError(error, '23503', 'FK_contracts_workspace_company') ||
+          isConstraintError(error, '23503', 'FK_contracts_workspace_opportunity_company')) {
+        throw new AppError(409, '该公司有关联合同，不能删除');
+      }
+      throw error;
+    }
     return c.json({ ok: true });
   });

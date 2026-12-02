@@ -26,7 +26,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { PageLoading } from '@/components/layout/page-loading';
 import { StageChip } from '@/components/records/stage-chip';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ViewSwitch } from '@/components/common/view-switch';
 import { api, buildQuery } from '@/lib/api-client';
 import { formatAmount, formatDate } from '@/lib/format';
 import { invalidateEntityWrite, queryKeys } from '@/lib/query-keys';
@@ -124,6 +124,7 @@ function DealsContent() {
         `/opportunities${buildQuery({ pageSize: 200, sortBy: 'createdAt', order: 'desc' })}`,
       ),
   });
+  const kanbanData = kanbanQuery.data;
 
   const sortBy = sorting[0]?.id;
   const order = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
@@ -268,7 +269,7 @@ function DealsContent() {
       enableSorting: false,
       cell: ({ row }) => (
         <div
-          className="pointer-events-none flex justify-end gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+          className="pointer-events-none max-sm:pointer-events-auto max-sm:opacity-100 flex justify-end gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
           onClick={(event) => event.stopPropagation()}
         >
           <Button
@@ -306,12 +307,7 @@ function DealsContent() {
         icon={Target}
         actions={
           <>
-            <Tabs value={view} onValueChange={(value) => setView(value as ViewMode)}>
-              <TabsList>
-                <TabsTrigger value="kanban">看板</TabsTrigger>
-                <TabsTrigger value="table">表格</TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <ViewSwitch label="商机视图" value={view} options={[{ value: 'kanban', label: '看板' }, { value: 'table', label: '表格' }] as const} onChange={setView} />
             <Button
               onClick={() => {
                 setEditing(null);
@@ -339,17 +335,27 @@ function DealsContent() {
             retrying={kanbanQuery.isFetching || stagesQuery.isFetching}
           />
         ) : (
-          <KanbanBoard
-            stages={stagesQuery.data ?? []}
-            opportunities={kanbanQuery.data?.items ?? []}
-            onMove={requestMove}
-            onCardClick={(opportunity) => openRecord(opportunity.id)}
-            onCreate={(stageId) => {
-              setEditing(null);
-              setCreateStageId(stageId);
-              setDialogOpen(true);
-            }}
-          />
+          <>
+            {kanbanData && kanbanData.items.length < kanbanData.total && (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span role="status">看板显示最新 {kanbanData.items.length} 条商机，共 {kanbanData.total} 条。</span>
+                <Button variant="link" size="sm" onClick={() => setView('table')}>
+                  在表格中查看全部
+                </Button>
+              </div>
+            )}
+            <KanbanBoard
+              stages={stagesQuery.data ?? []}
+              opportunities={kanbanData?.items ?? []}
+              onMove={requestMove}
+              onCardClick={(opportunity) => openRecord(opportunity.id)}
+              onCreate={(stageId) => {
+                setEditing(null);
+                setCreateStageId(stageId);
+                setDialogOpen(true);
+              }}
+            />
+          </>
         )
       ) : (
         <DataTable

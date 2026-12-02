@@ -229,39 +229,13 @@ export function DataTable<T>({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          {/* 视图选择器：纯展示 + 下拉占位（保存视图等能力待 API） */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={`切换视图（当前：${viewLabel}，共 ${total} 条）`}
-                className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
-                <Table2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="whitespace-nowrap">{viewLabel}</span>
-                <span className="text-muted-foreground">·</span>
-                <span className="text-muted-foreground">{total}</span>
-                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52">
-              <DropdownMenuLabel className="text-xs text-muted-foreground-weak">
-                视图
-              </DropdownMenuLabel>
-              <DropdownMenuItem onSelect={(event) => event.preventDefault()} className="gap-2">
-                <Check className="size-3.5" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{viewLabel}</span>
-                <span className="text-xs text-muted-foreground">{total}</span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled>保存为新视图（即将支持）</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* 搜索收进工具条，弱化为无边框输入；不再占一整行 */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+          <span className="inline-flex shrink-0 items-center gap-2 font-semibold">
+            <Table2 className="size-4 text-primary" aria-hidden="true" />
+            {viewLabel}<span className="text-muted-foreground tabular-nums">{total}</span>
+          </span>
           {onSearchChange ? (
-            <div className="relative w-64">
+            <div className="relative min-w-36 flex-1 sm:max-w-72">
               <Search
                 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
@@ -272,7 +246,7 @@ export function DataTable<T>({
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
                 title={searchPlaceholder}
-                className="h-8 rounded-md border-transparent bg-transparent pr-7 pl-7 text-sm shadow-none hover:bg-accent/50 focus-visible:border-input focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-transparent dark:hover:bg-accent/50"
+                className="h-8 rounded-md border-input bg-card pr-7 pl-7 text-sm shadow-none hover:bg-accent/50 focus-visible:border-input focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-transparent dark:hover:bg-accent/50"
               />
               {search ? (
                 <button
@@ -289,22 +263,6 @@ export function DataTable<T>({
         </div>
 
         <div className="ml-auto flex items-center gap-0.5">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className={TOOLBAR_BUTTON}>
-                筛选
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuLabel className="text-xs text-muted-foreground-weak">
-                显示列
-              </DropdownMenuLabel>
-              {renderColumnVisibilityItems()}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled>字段筛选（即将支持）</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={TOOLBAR_BUTTON}>
@@ -390,8 +348,8 @@ export function DataTable<T>({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
-        <Table>
+      <div className="overflow-hidden rounded-lg border bg-card">
+        <Table className="record-table" aria-label={viewLabel}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id} className="hover:bg-transparent">
@@ -480,8 +438,6 @@ export function DataTable<T>({
                   <TableRow
                     key={row.id}
                     tabIndex={onRowClick ? 0 : undefined}
-                    role={onRowClick ? 'button' : undefined}
-                    aria-label={onRowClick ? '打开记录详情' : undefined}
                     className={`group/row ${
                       onRowClick
                         ? 'cursor-pointer focus-visible:bg-muted/60 focus-visible:outline-none'
@@ -491,7 +447,7 @@ export function DataTable<T>({
                     onKeyDown={
                       onRowClick
                         ? (event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
+                            if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                               event.preventDefault();
                               onRowClick(row.original);
                             }
@@ -505,6 +461,8 @@ export function DataTable<T>({
                       return (
                         <TableCell
                           key={cell.id}
+                          data-column={cell.column.id}
+                          data-label={typeof cell.column.columnDef.header === 'string' ? cell.column.columnDef.header : undefined}
                           className={`${DENSITY_CELL[density]} ${
                             right ? 'text-right tabular-nums' : ''
                           } ${meta?.cellClassName ?? ''}`}

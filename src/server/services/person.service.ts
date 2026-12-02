@@ -1,3 +1,4 @@
+import { personName } from '../../lib/types';
 import { Email } from '../entities/email';
 import { Favorite } from '../entities/favorite';
 import { Note } from '../entities/note';
@@ -6,6 +7,7 @@ import { Task } from '../entities/task';
 import { AppError } from '../errors';
 import { repository, withTransaction, type DbExecutor } from '../db/executor';
 import { logActivity } from './activity.service';
+import { requireTargetInWorkspace } from './tenant';
 
 export const PERSON_SORT_FIELDS = [
   'firstName',
@@ -40,7 +42,7 @@ export async function listPeople(db: DbExecutor, workspaceId: string, params: Li
   }
   if (params.search) {
     qb.andWhere(
-      "(person.firstName ILIKE :s OR person.lastName ILIKE :s OR person.email ILIKE :s OR company.name ILIKE :s)",
+      "(person.firstName ILIKE :s OR person.lastName ILIKE :s OR CONCAT(person.lastName, person.firstName) ILIKE :s OR CONCAT_WS(' ', person.firstName, person.lastName) ILIKE :s OR person.email ILIKE :s OR company.name ILIKE :s)",
       { s: `%${params.search}%` },
     );
   }
@@ -73,6 +75,7 @@ export async function createPerson(
   actorId: string,
 ): Promise<Person> {
   return withTransaction(db, async (em) => {
+    if (dto.companyId != null) await requireTargetInWorkspace(em, workspaceId, 'company', dto.companyId);
     const repo = repository(em, Person);
     const person = await repo.save(repo.create({ ...(dto as Partial<Person>), workspaceId }));
     await logActivity(em, {
@@ -80,7 +83,7 @@ export async function createPerson(
       targetType: 'person',
       targetId: person.id,
       type: 'created',
-      title: `新建联系人「${person.firstName} ${person.lastName ?? ''}」`.trimEnd(),
+      title: `新建联系人「${personName(person)}」`.trimEnd(),
       actorId,
     });
     return person;
@@ -98,6 +101,7 @@ export async function updatePerson(
     const repo = repository(em, Person);
     const person = await repo.findOneBy({ id, workspaceId });
     if (!person) throw AppError.notFound('联系人不存在');
+    if (dto.companyId != null) await requireTargetInWorkspace(em, workspaceId, 'company', dto.companyId);
 
     const keys = Object.keys(dto).filter(
       (key) =>
@@ -112,7 +116,7 @@ export async function updatePerson(
         targetType: 'person',
         targetId: saved.id,
         type: 'updated',
-        title: `更新联系人「${saved.firstName} ${saved.lastName ?? ''}」`.trimEnd(),
+        title: `更新联系人「${personName(saved)}」`.trimEnd(),
         meta: { fields: keys },
         actorId,
       });
@@ -147,7 +151,7 @@ export async function deletePerson(
       targetType: 'person',
       targetId: id,
       type: 'deleted',
-      title: `删除联系人「${person.firstName} ${person.lastName ?? ''}」`.trimEnd(),
+      title: `删除联系人「${personName(person)}」`.trimEnd(),
       meta: {
         cascade: {
           notes: notes.affected ?? 0,

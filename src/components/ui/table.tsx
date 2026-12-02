@@ -7,7 +7,8 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      role="region" aria-label={props["aria-label"] ?? "数据表"} tabIndex={0}
+      className="relative w-full overflow-x-auto"
     >
       <table
         data-slot="table"

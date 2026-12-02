@@ -1,3 +1,4 @@
+import { personName } from '../../lib/types';
 import { Company } from '../entities/company';
 import { Opportunity } from '../entities/opportunity';
 import { Person } from '../entities/person';
@@ -22,7 +23,7 @@ export async function globalSearch(db: DbExecutor, workspaceId: string, q: strin
       .createQueryBuilder('person')
       .where('person.workspaceId = :workspaceId', { workspaceId })
       .andWhere(
-        '(person.firstName ILIKE :like OR person.lastName ILIKE :like OR person.email ILIKE :like)',
+        "(person.firstName ILIKE :like OR person.lastName ILIKE :like OR CONCAT(person.lastName, person.firstName) ILIKE :like OR CONCAT_WS(' ', person.firstName, person.lastName) ILIKE :like OR person.email ILIKE :like)",
         { like },
       )
       .select(['person.id', 'person.firstName', 'person.lastName', 'person.email'])
@@ -41,7 +42,7 @@ export async function globalSearch(db: DbExecutor, workspaceId: string, q: strin
     companies: companies.map((c) => ({ id: c.id, name: c.name, subtitle: c.domain })),
     people: people.map((p) => ({
       id: p.id,
-      name: `${p.firstName} ${p.lastName ?? ''}`.trim(),
+      name: personName(p),
       subtitle: p.email,
     })),
     opportunities: opportunities.map((o) => ({ id: o.id, name: o.name, subtitle: null })),

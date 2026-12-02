@@ -1,4 +1,4 @@
-import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn, Unique } from 'typeorm';
 import { Opportunity } from './opportunity';
 
 /**
@@ -6,6 +6,7 @@ import { Opportunity } from './opportunity';
  * 看板列、漏斗统计都由该表驱动，后续可加阶段编辑页。
  */
 @Entity('pipeline_stages')
+@Unique('UQ_pipeline_stages_workspace_id', ['workspaceId', 'id'])
 export class PipelineStage {
   @PrimaryGeneratedColumn('uuid')
   id: string;

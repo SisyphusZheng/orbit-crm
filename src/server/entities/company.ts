@@ -5,12 +5,14 @@ import {
   Entity,
   OneToMany,
   PrimaryGeneratedColumn,
+  Unique,
   UpdateDateColumn,
 } from 'typeorm';
 import { Person } from './person';
 import { Opportunity } from './opportunity';
 
 @Entity('companies')
+@Unique('UQ_companies_workspace_id', ['workspaceId', 'id'])
 export class Company {
   @PrimaryGeneratedColumn('uuid')
   id: string;

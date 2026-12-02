@@ -40,7 +40,8 @@ export async function listCompanies(db: DbExecutor, workspaceId: string, params:
   }
 
   const sortBy = params.sortBy ?? 'createdAt';
-  qb.orderBy(`company.${sortBy}`, params.order === 'asc' ? 'ASC' : 'DESC');
+  const order = params.order === 'asc' ? 'ASC' : 'DESC';
+  qb.orderBy(`company.${sortBy}`, order).addOrderBy('company.id', order);
 
   const page = params.page ?? 1;
   const pageSize = Math.min(params.pageSize ?? 20, 100);

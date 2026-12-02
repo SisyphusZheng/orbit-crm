@@ -20,8 +20,8 @@ export default function GlobalError({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#f5f5f5',
-          color: '#171717',
+          background: '#f2f5f9',
+          color: '#13253e',
           fontFamily:
             'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
         }}
@@ -34,11 +34,11 @@ export default function GlobalError({
             border: '1px solid #e5e5e5',
             borderRadius: 12,
             background: '#fff',
-            textAlign: 'center',
+            textAlign: 'left',
           }}
         >
-          <h1 style={{ fontSize: 18, margin: '0 0 8px' }}>应用加载失败</h1>
-          <p style={{ fontSize: 13, color: '#737373', margin: '0 0 16px' }}>
+          <h1 style={{ fontSize: 28, margin: '0 0 8px' }}>应用加载失败</h1>
+          <p style={{ fontSize: 13, color: '#485b70', margin: '0 0 16px' }}>
             {error.message || '发生了未处理的异常，请重试。'}
           </p>
           <button
@@ -48,7 +48,7 @@ export default function GlobalError({
               padding: '8px 16px',
               borderRadius: 8,
               border: 'none',
-              background: '#171717',
+              background: '#234ea0',
               color: '#fafafa',
               fontSize: 14,
               cursor: 'pointer',

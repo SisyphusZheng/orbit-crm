@@ -1,5 +1,6 @@
 'use client';
 
+import { startOfDay } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, ListTodo, Target, Timer, Trophy, Users } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -46,9 +47,10 @@ function ChartSkeleton() {
 export default function DashboardPage() {
   const router = useRouter();
 
+  const dayStart = startOfDay(new Date()).toISOString();
   const statsQuery = useQuery({
-    queryKey: queryKeys.dashboard,
-    queryFn: () => api<DashboardStats>('/dashboard'),
+    queryKey: [...queryKeys.dashboard, dayStart],
+    queryFn: () => api<DashboardStats>(`/dashboard?dayStart=${encodeURIComponent(dayStart)}`),
   });
 
   if (statsQuery.isPending) {
@@ -100,85 +102,42 @@ export default function DashboardPage() {
     <PageContainer>
       <PageHeader title="仪表盘" description="销售概况与管道复盘" />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {KPI_CONFIG.map((item) => (
-          <Card
-            key={item.key}
-            role="button"
-            tabIndex={0}
-            aria-label={`${item.label}：${stats.counts[item.key] ?? 0}，查看列表`}
-            className="cursor-pointer transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-            onClick={() => router.push(item.route)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                router.push(item.route);
-              }
-            }}
-          >
-            <CardContent className="flex items-center gap-3 p-4">
-              <div className="flex size-10 items-center justify-center rounded-lg bg-muted" aria-hidden="true">
-                <item.icon className="size-5 text-muted-foreground" />
-              </div>
-              <div>
-                <div className="text-2xl font-semibold tabular-nums">{stats.counts[item.key] ?? 0}</div>
-                <div className="text-xs text-muted-foreground">{item.label}</div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-        <Card aria-label={`平均成交周期：${avgClosedDaysLabel}`}>
-          <CardContent className="flex items-center gap-3 p-4">
-            <div className="flex size-10 items-center justify-center rounded-lg bg-muted" aria-hidden="true">
-              <Timer className="size-5 text-muted-foreground" />
-            </div>
-            <div>
-              <div className="text-2xl font-semibold tabular-nums">{avgClosedDaysLabel}</div>
-              <div className="text-xs text-muted-foreground">平均成交周期</div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="业务行动摘要">
-        <button
-          type="button"
-          onClick={() => router.push('/deals')}
-          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
-        >
+      <div className="ledger-summary grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-4" aria-label="业务行动摘要">
+        <div className="flex flex-col items-start gap-2 bg-card p-5 text-left">
           <span className="text-sm text-muted-foreground">管道总额</span>
-          <span className="text-base font-semibold tabular-nums">{formatAmount(stats.pipelineTotalAmount)}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => router.push('/deals')}
-          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
-        >
+          <span className="text-xl font-semibold tabular-nums">{formatAmount(stats.pipelineTotalAmount)}</span>
+        </div>
+        <div className="flex flex-col items-start gap-2 bg-card p-5 text-left">
           <span className="text-sm text-muted-foreground">本月成交</span>
-          <span className="text-base font-semibold tabular-nums">
+          <span className="text-xl font-semibold tabular-nums">
             {stats.wonThisMonthCount} 单 · {formatAmount(stats.wonThisMonthAmount)}
           </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => router.push('/deals')}
-          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
-        >
+        </div>
+        <div className="flex flex-col items-start gap-2 bg-card p-5 text-left">
           <span className="text-sm text-muted-foreground">7 天内到期</span>
-          <span className={cn('text-base font-semibold tabular-nums', stats.dueSoonOpportunities > 0 && 'text-amber-500')}>
+          <span className={cn('text-xl font-semibold tabular-nums', stats.dueSoonOpportunities > 0 && 'text-foreground')}>
             {stats.dueSoonOpportunities} 个商机
           </span>
-        </button>
+        </div>
         <button
           type="button"
-          onClick={() => router.push('/tasks')}
-          className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/40"
+          onClick={() => router.push('/tasks?due=overdue')}
+          className="flex flex-col items-start gap-2 bg-card p-5 text-left transition-colors hover:bg-accent"
         >
           <span className="text-sm text-muted-foreground">逾期任务</span>
-          <span className={cn('text-base font-semibold tabular-nums', stats.overdueTasks > 0 && 'text-red-500')}>
+          <span className={cn('text-xl font-semibold tabular-nums', stats.overdueTasks > 0 && 'text-destructive')}>
             {stats.overdueTasks} 个
           </span>
         </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b pb-4 text-sm">
+        {KPI_CONFIG.map(({ key, label, route, icon: Icon }) => (
+          <button key={key} type="button" onClick={() => router.push(route)} className="inline-flex items-center gap-2 rounded-sm text-muted-foreground hover:text-foreground">
+            <Icon className="size-4" aria-hidden="true" />{label}<strong className="tabular-nums text-foreground">{stats.counts[key]}</strong>
+          </button>
+        ))}
+        <span className="inline-flex items-center gap-2 text-muted-foreground"><Timer className="size-4" />平均关闭周期 <strong className="text-foreground">{avgClosedDaysLabel}</strong></span>
       </div>
 
       <DashboardCharts pipeline={pipeline} monthly={monthly} stageDistribution={stageDistribution} />
@@ -218,7 +177,7 @@ export default function DashboardPage() {
             </div>
             <p className="text-xs text-muted-foreground-weak">
               赢单率 = 赢单数 / (赢单数 + 输单数)，全期口径；平均阶段停留只统计在途商机；
-              平均成交周期 = 已成交商机（赢单/输单）从建单到关闭的平均天数。
+              平均关闭周期 = 已成交商机（赢单/输单）从建单到关闭的平均天数。
             </p>
           </CardContent>
         </Card>

@@ -15,7 +15,7 @@
   },
   // Hyperdrive：Worker → CF 边缘连接池 → Supabase PG。
   // 【部署前置】id 必须先在 Cloudflare 创建后替换本占位值，否则 deploy 后 Worker 拿不到数据库：
-  //   wrangler hyperdrive create orbit-pg --connection-string="<Supabase 事务池连接串(6543)>"
+  //   wrangler hyperdrive create orbit-pg --connection-string="<Supabase Direct connection>" --caching-disabled
   // localConnectionString 仅用于本地 wrangler dev（直连本地 PG 模拟），使用通用占位凭据。
   "hyperdrive": [
     {

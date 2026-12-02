@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { isConstraintError } from '../../db/constraint-error';
 import type { LostReason } from '../../domain/lost-reasons';
 import { AppError } from '../../errors';
 import { assertWorkspaceRole } from '../../middleware/workspace';
@@ -13,6 +14,13 @@ import {
 import { validationHook } from '../validation';
 import * as opportunityService from '../../services/opportunity.service';
 import type { ApiEnv } from '../context';
+
+function contractLinkConflict(error: unknown): never {
+  if (isConstraintError(error, '23503', 'FK_contracts_workspace_opportunity_company')) {
+    throw new AppError(409, '该商机关联合同，不能更换公司或删除');
+  }
+  throw error;
+}
 
 export const opportunitiesRouter = new Hono<ApiEnv>()
   // 路径参数守卫：非 uuid 直接 404，避免打到数据库报 500。
@@ -56,7 +64,7 @@ export const opportunitiesRouter = new Hono<ApiEnv>()
         c.req.param('id'),
         c.req.valid('json'),
         c.var.profile.id,
-      ),
+      ).catch(contractLinkConflict),
     );
   })
   .patch('/:id/move', zValidator('json', opportunityMoveSchema, validationHook), async (c) => {
@@ -82,6 +90,6 @@ export const opportunitiesRouter = new Hono<ApiEnv>()
       c.var.workspace.id,
       c.req.param('id'),
       c.var.profile.id,
-    );
+    ).catch(contractLinkConflict);
     return c.json({ ok: true });
   });

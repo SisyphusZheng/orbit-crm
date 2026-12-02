@@ -86,11 +86,11 @@ describe('联系人 schema', () => {
 });
 
 describe('商机 schema', () => {
-  it('stageId 必须是 uuid，金额上限 1e10（列精度 12,2）', () => {
+  it('stageId 必须是 uuid，金额上限 9,999,999,999.99（列精度 12,2）', () => {
     expect(opportunityCreateSchema.safeParse({ name: '大单', stageId: UUID }).success).toBe(true);
     expect(opportunityCreateSchema.safeParse({ name: '大单', stageId: 'abc' }).success).toBe(false);
-    expect(opportunityCreateSchema.safeParse({ name: '大单', stageId: UUID, amount: 1e10 }).success).toBe(true);
-    expect(opportunityCreateSchema.safeParse({ name: '大单', stageId: UUID, amount: 1e10 + 1 }).success).toBe(false);
+    expect(opportunityCreateSchema.safeParse({ name: '大单', stageId: UUID, amount: 9_999_999_999.99 }).success).toBe(true);
+    expect(opportunityCreateSchema.safeParse({ name: '大单', stageId: UUID, amount: 1e10 }).success).toBe(false);
   });
 
   it('日期拒绝非法日历值（旧实现会漏到 pg 变 500）', () => {

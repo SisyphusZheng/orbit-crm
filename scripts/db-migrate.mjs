@@ -5,7 +5,7 @@
  * 用法：
  *   node scripts/db-migrate.mjs                 # 执行 src/server/db/migrations/*.sql 中尚未执行的迁移
  *   node scripts/db-migrate.mjs --dry-run       # 只列出待执行迁移
- *   node scripts/db-migrate.mjs --baseline      # 已有 schema 的库（如本地 synchronize 建出来的库）：
+ *   node scripts/db-migrate.mjs --baseline-through=003_workspace_relationships.sql # 已核对的旧 schema：
  *                                               # 只登记迁移、不执行 SQL
  *   node scripts/db-migrate.mjs --database-url=postgres://...
  *
@@ -34,7 +34,11 @@ const MIGRATIONS_TABLE = 'public.schema_migrations';
 
 const args = new Set(process.argv.slice(2));
 const dryRun = args.has('--dry-run');
-const baseline = args.has('--baseline');
+const baselineArg = process.argv.slice(2).find((arg) => arg.startsWith('--baseline-through='));
+const baselineThrough = baselineArg?.slice('--baseline-through='.length);
+if (args.has('--baseline') || (baselineArg && !baselineThrough)) {
+  throw new Error('请指定 --baseline-through=<已核对的迁移文件名>，不能无终点登记。');
+}
 
 function readCliUrl() {
   for (const arg of process.argv.slice(2)) {
@@ -87,6 +91,9 @@ async function main() {
     return;
   }
 
+  if (baselineArg && !files.includes(baselineThrough)) throw new Error('baseline 终点不是现有迁移文件。');
+  const baselineFiles = baselineArg ? new Set(files.slice(0, files.indexOf(baselineThrough) + 1)) : null;
+
   const client = new pg.Client({
     connectionString,
     ssl: useSsl ? { rejectUnauthorized: true } : undefined,
@@ -105,7 +112,7 @@ async function main() {
     const applied = new Set(
       (await client.query(`SELECT name FROM ${MIGRATIONS_TABLE}`)).rows.map((row) => row.name),
     );
-    const pending = files.filter((name) => !applied.has(name));
+    const pending = files.filter((name) => !applied.has(name) && (!baselineFiles || baselineFiles.has(name)));
 
     if (pending.length === 0) {
       console.log('没有待执行迁移（数据库已是最新）。');
@@ -119,7 +126,7 @@ async function main() {
 
     for (const name of pending) {
       const sql = await readFile(path.join(migrationsDir, name), 'utf8');
-      if (baseline) {
+      if (baselineFiles) {
         await client.query(`INSERT INTO ${MIGRATIONS_TABLE} (name) VALUES ($1)`, [name]);
         console.log(`[baseline] 已登记 ${name}（未执行 SQL）`);
         continue;

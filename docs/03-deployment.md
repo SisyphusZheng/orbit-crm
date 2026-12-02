@@ -16,7 +16,7 @@ Cloudflare Workers（OpenNext 适配的 Next.js，nodejs_compat）
    │     └─ Hono API ─ TypeORM ─ pg 驱动
    └─ Hyperdrive（边缘连接池）
          ↓
-Supabase PostgreSQL（事务池连接串，端口 6543）
+Supabase PostgreSQL（Direct connection，端口 5432）
 ```
 
 **为什么 Hyperdrive**：Workers 无法维持长驻 TCP 连接池；Hyperdrive 在边缘为每请求建短连接并池化到源站，正好匹配 Serverless + Postgres 的拓扑。
@@ -57,25 +57,26 @@ DATABASE_URL="<目标库连接串>" pnpm db:migrate
 - **工作区初始化**：`002` 创建 `slug='default'` 的默认工作区并把全部存量数据回填；开发直通用户（`00000000-0000-0000-0000-000000000000`）成为 owner。新工作区通过 `POST /api/workspaces` 创建，自动种 7 个默认管道阶段。
 - **无成员用户 403**：认证成功但没有 `memberships` 记录的用户访问任何业务端点返回 403（注册默认关闭，需先建 membership）；`X-Workspace-Id` 指向非本人工作区同样 403。
 - 迁移文件由本地库 `pg_dump --schema-only --no-owner --no-privileges` 生成，纳入仓库，禁止手改生产库。
-- 本地开发仍用 `synchronize`（仅 `NODE_ENV !== 'production'`），两者 schema 必须保持一致；迁移执行记录在 `public.schema_migrations`，已有 schema 的库可用 `node scripts/db-migrate.mjs --baseline` 仅登记不执行。
-- 部署前自检：`psql "<连接串>" -c "\dt"` 应看到 13 张表：companies/people/opportunities/pipeline_stages/notes/tasks/activities/favorites/emails（9 张业务表）+ `workspaces` / `memberships` / `profiles` + `schema_migrations`。
+- 本地开发同样禁用 `synchronize`，启动前运行迁移；迁移执行记录在 `public.schema_migrations`，对于无迁移记录的旧库，先备份并逐文件核对 schema；例如只确认到 003 时，运行 `node scripts/db-migrate.mjs --baseline-through=003_workspace_relationships.sql` 登记到 003，再运行 `pnpm db:migrate` 执行 004。不要登记未经核对的迁移。
+- 部署前自检：`psql "<连接串>" -c "\dt"` 应看到 14 张表：companies/people/opportunities/pipeline_stages/notes/tasks/activities/favorites/emails（9 张业务表）+ `contracts` + `workspaces` / `memberships` / `profiles` + `schema_migrations`。
 
-### 2. 取 Supabase 事务池连接串
+### 2. 取 Supabase 直连字符串
 
-`Project Settings → Database → Connection pooling`，复制 **Transaction pooler** 连接串（端口 **6543**），形如：
+在 Supabase 项目的 Connect 面板复制 **Direct connection** 字符串，格式如下。
 
 ```
-postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres
 ```
 
-> 用 6543 而非 5432：Hyperdrive 需要事务级池化（pooler 直连模式不兼容会话特性）。
+Hyperdrive 负责连接池。为让成员权限和商机状态在写入后及时可见，创建绑定时禁用 SQL 查询结果缓存。 [Cloudflare 的 Supabase 连接指南](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/supabase/) · [Hyperdrive 的连接和缓存说明](https://developers.cloudflare.com/hyperdrive/concepts/how-hyperdrive-works/)
 
 ### 3. 创建 Hyperdrive 并回填 id
 
 ```bash
 wrangler login
 wrangler hyperdrive create orbit-pg \
-  --connection-string="<上面的 6543 连接串>"
+  --connection-string="<Supabase Direct connection>" \
+  --caching-disabled
 ```
 
 把返回的 `id` 填入 `wrangler.jsonc` 的 `hyperdrive[0].id`（替换 `TODO_CREATE_HYPERDRIVE_THEN_REPLACE`）。
@@ -91,13 +92,37 @@ wrangler secret put ALLOW_SIGNUP                  # 可选，默认 false（注�
 wrangler secret put RESEND_API_KEY          # 可选
 wrangler secret put RESEND_WEBHOOK_SECRET   # 可选
 wrangler secret put INBOUND_SECRET          # 可选
+wrangler secret put INBOUND_WORKSPACE_ROUTES # 启用入站时填写小写收件地址到工作区 UUID 的 JSON 对象
 
 # 公开变量（运行时可用的服务端副本；前端仍需构建期注入，见步骤 0）
 #   wrangler.jsonc → vars.NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY
 ```
 
-> Workers 生产环境 `NODE_ENV=production`，**开发直通自动失效**，认证强制走 Supabase Auth（设计使然，见 docs/02 §4）。
-> 本地 workerd 预览的反例：OpenNext 在 workerd 中强制 `NODE_ENV=production`，因此本地预览用 `.dev.vars` 的 `ALLOW_DEV_BYPASS=true` 显式开启直通；**生产部署绝不设置该变量**。
+> 生产 Worker 使用 Supabase Auth，保持 `APP_ENV` 未配置或为 `production`，`ALLOW_DEV_BYPASS` 未配置。
+> 本地 workerd 预览通过 `.dev.vars` 的 `APP_ENV=development` 使用固定开发用户。
+
+首位演示账号可在**独立的演示 Supabase 项目**中创建。管理员在 Supabase Auth 创建邮箱密码账号后，将其真实用户 UUID 作为 `auth_user_id` 传给下面的 SQL。先执行数据库迁移，并为演示库准备虚构数据。
+
+```sql
+BEGIN;
+
+INSERT INTO public.profiles (id, email, "createdAt")
+SELECT id, email, now()
+FROM auth.users
+WHERE id = :'auth_user_id'::uuid AND email IS NOT NULL
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.memberships (id, "workspaceId", "userId", role, "createdAt")
+SELECT gen_random_uuid(), w.id, p.id, 'owner', now()
+FROM public.workspaces w
+JOIN public.profiles p ON p.id = :'auth_user_id'::uuid
+WHERE w.slug = 'default'
+ON CONFLICT ("userId", "workspaceId") DO NOTHING;
+
+COMMIT;
+```
+
+使用 `psql` 执行这段 SQL 时传入 `-v auth_user_id=<用户 UUID> -v ON_ERROR_STOP=1`。首次登录后用 `GET /api/workspaces` 验证该账号的工作区和角色。
 
 ### 5. 构建与发布
 
@@ -114,7 +139,7 @@ npx wrangler deploy --dry-run
 ### 6. 本地预览 Worker
 
 ```bash
-cp .dev.vars.example .dev.vars   # ALLOW_DEV_BYPASS=true，仅本地
+cp .dev.vars.example .dev.vars   # APP_ENV=development，仅本地
 pnpm preview:cf                  # workerd 本地运行，http://localhost:8787
 ```
 
@@ -134,7 +159,7 @@ curl -s https://<worker-domain>/api/ready     # → {"ok":true}（数据库 SELE
 
 - [ ] `GET /api/health` 返回 `{"ok":true}`
 - [ ] `GET /api/ready` 返回 `{"ok":true}`（数据库可达）
-- [ ] 目标库已执行 `pnpm db:migrate`（001→002 顺序），13 张表存在；再跑一次为 no-op
+- [ ] 目标库已按顺序执行所有迁移，再跑一次没有待执行项
 - [ ] `GET /api/workspaces` 返回当前用户可访问工作区与角色（owner/admin/member）
 - [ ] 无 membership 用户访问业务端点 → 403；`X-Workspace-Id` 指向非本人工作区 → 403
 - [ ] 本地 `pnpm verify:tenancy`（需 dev server）全 PASS：A 有数据 / B 为空 / 跨租户 404 / 角色闸门
@@ -150,8 +175,8 @@ curl -s https://<worker-domain>/api/ready     # → {"ok":true}（数据库 SELE
 | --- | --- | --- |
 | OpenNext 对 Next 16 的支持 | ✅ 依赖层面成立 | peerDeps `>=16.4.5`，本项目 16.4.6 |
 | pg 驱动在 Workers 可用 | ✅ 官方支持 | Cloudflare 官方文档含 node-postgres + Hyperdrive 指南（nodejs_compat） |
-| TypeORM 在 workerd 可用 | ⏳ 待部署实测 | 本地曾手工冒烟通过，但仓库无自动化脚本可复现；以真实 `wrangler deploy` + 冒烟为准 |
-| **Worker 体积超限** | ⚠️ 高风险 | 实测 `.open-next/server-functions/default` 未压缩 31MB（gzip 估算 ≈6.2MB），超过免费档小体积限额；上线前必须 `wrangler deploy --dry-run` 实测，超限则拆包/动态 import 或升付费档 |
+| TypeORM 在 workerd 可用 | 本地已验证 | workerd 通过本地 Hyperdrive 绑定连接临时 PostgreSQL，已验证健康、就绪、仪表盘和入站 webhook。云端绑定和账号仍待验收 |
+| Worker 上传体积 | 已测量 | 2026-11-24 本地 `wrangler deploy --dry-run` 输出 9,252.77 KiB，gzip 1,916.82 KiB。发布前按实际构建重新测量 |
 | 免费档限额 | ⏳ 待实测 | Hyperdrive/Workers 免费档可用性以账号与体积实测为准 |
 | `wrangler` 自带 workerd | ✅ 已收敛 | 不再使用 `file:/tmp/*.tgz` 本机路径依赖，workerd 由 wrangler 依赖提供（lockfile 可复现） |
 | `pnpm run` 前需 install | ⚠️ 注意 | 若 `node_modules` 与 lockfile 不同步，`pnpm lint/build` 会先触发一次自动安装（可能联网下载约 40MB 的 workerd 平台包）；先跑一次 `pnpm install` 可避免卡住 |
@@ -169,6 +194,6 @@ curl -s https://<worker-domain>/api/ready     # → {"ok":true}（数据库 SELE
 ## 已知取舍
 
 - Workers 上无法用本地文件系统/长驻定时器 → 后台任务（如未来加邮件轮询）应改用 **Cloudflare Queues/Cron Triggers**。
-- `synchronize` 在生产被禁用 → schema 演进必须走 `src/server/db/migrations/*.sql` + `pnpm db:migrate`。
-- 最小多租户：workspace 隔离在应用层实现（membership + `workspaceId` 查询注入），无 RLS 第二道防线；成员管理/邀请 UI、记录级权限未完成（见 docs/02 §3/§4）。
+- `synchronize` 在所有环境被禁用 → schema 演进必须走 `src/server/db/migrations/*.sql` + `pnpm db:migrate`。
+- 工作区权限由成员关系和应用查询控制，复合外键约束关键记录的关联归属。RLS、成员管理和记录级权限仍未实现（见 docs/02 §3/§4）。
 - 迁移必须按编号顺序执行；生产库禁止手工改表，schema 变更一律新增迁移文件。

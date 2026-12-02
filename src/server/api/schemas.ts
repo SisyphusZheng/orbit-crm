@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CONTRACT_SORT_FIELDS } from '../domain/contract';
 import { LOST_REASONS } from '../domain/lost-reasons';
 
 /**
@@ -12,14 +13,14 @@ const uuid = z.string().regex(UUID_PATTERN, '非法 ID');
 
 /** 路径参数 :id 的运行时校验（非法 ID 应 404 而非 500） */
 export const isUuid = (value: string) => UUID_PATTERN.test(value);
-const optionalText = z.string().trim().max(200).optional().nullable();
+const optionalText = z.string().trim().max(200, '最多可输入 200 个字符').optional().nullable();
 const optionalUuid = uuid.optional().nullable();
 
 /** 表单空字符串统一转 null，避免 z.coerce.number() 把 '' 变成 0 */
 const optionalNumber = (max: number) =>
   z.preprocess(
     (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
-    z.number().min(0).max(max).nullable().optional(),
+    z.number().min(0, '请输入非负数').max(max, `数值不能超过 ${max.toLocaleString('zh-CN')}`).nullable().optional(),
   );
 
 export const targetTypeSchema = z.enum(['company', 'person', 'opportunity']);
@@ -44,6 +45,10 @@ function listQuery<T extends readonly [string, ...string[]]>(sortFields: T, maxP
     pageSize: z.coerce.number().int().min(1).max(maxPageSize).optional(),
   });
 }
+
+export const contractListQuerySchema = listQuery(CONTRACT_SORT_FIELDS).extend({
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+});
 
 // ---------- 公司 ----------
 export const companySortFields = ['name', 'domain', 'industry', 'employees', 'createdAt', 'updatedAt'] as const;
@@ -83,11 +88,12 @@ export const opportunityListQuerySchema = listQuery(opportunitySortFields, 200).
   contactId: optionalUuid,
 });
 export const lostReasonSchema = z.enum(LOST_REASONS);
+export const MAX_OPPORTUNITY_AMOUNT = 9_999_999_999.99;
 export const opportunityCreateSchema = z.object({
   name: z.string().trim().min(1, '商机名称必填').max(160),
   stageId: uuid,
   // numeric(12,2) 上限 9,999,999,999.99；超限会触发 pg 22003 → 500，这里直接挡在 API 层
-  amount: optionalNumber(1e10),
+  amount: optionalNumber(MAX_OPPORTUNITY_AMOUNT),
   companyId: optionalUuid,
   contactId: optionalUuid,
   expectedCloseDate: optionalDate,
@@ -119,6 +125,8 @@ export const noteCreateSchema = z.object({
 // ---------- 任务 ----------
 export const taskListQuerySchema = z
   .object({
+    dueFrom: z.iso.datetime({ offset: true }).optional(),
+    dueBefore: z.iso.datetime({ offset: true }).optional(),
     status: z.enum(['open', 'done']).optional(),
     targetType: targetTypeSchema.optional(),
     targetId: optionalUuid,
@@ -176,7 +184,7 @@ export const resendStatusSchema = z.object({
 /** 入站邮件（Cloudflare Email Worker 转发），共享密钥校验 */
 export const inboundEmailSchema = z.object({
   from: z.string().trim().min(3).max(200),
-  to: z.string().trim().min(3).max(200),
+  to: z.string().trim().max(200).pipe(z.email()),
   subject: z.string().max(300).default(''),
   body: z.string().max(200_000).default(''),
   messageId: z.string().max(300).optional().nullable(),

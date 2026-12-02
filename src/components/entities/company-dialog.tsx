@@ -86,34 +86,40 @@ export function CompanyDialog({
         >
           <div className="col-span-2 space-y-1.5">
             <Label htmlFor="company-name">名称 *</Label>
-            <Input id="company-name" placeholder="公司名称" {...form.register('name')} />
+            <Input id="company-name" placeholder="公司名称" maxLength={120} aria-invalid={Boolean(form.formState.errors.name)} aria-describedby={form.formState.errors.name ? "company-name-error" : undefined} {...form.register('name')} />
             {form.formState.errors.name && (
-              <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+              <p id="company-name-error" role="alert" className="text-xs text-destructive">{form.formState.errors.name.message}</p>
             )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="company-domain">域名</Label>
-            <Input id="company-domain" placeholder="acme.com" {...form.register('domain')} />
+            <Input id="company-domain" placeholder="acme.com" maxLength={200} aria-invalid={Boolean(form.formState.errors.domain)} aria-describedby={form.formState.errors.domain ? "company-domain-error" : undefined} {...form.register('domain')} />
+            {form.formState.errors.domain && <p id="company-domain-error" role="alert" className="text-xs text-destructive">{form.formState.errors.domain.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="company-industry">行业</Label>
-            <Input id="company-industry" placeholder="互联网" {...form.register('industry')} />
+            <Input id="company-industry" placeholder="互联网" maxLength={200} aria-invalid={Boolean(form.formState.errors.industry)} aria-describedby={form.formState.errors.industry ? "company-industry-error" : undefined} {...form.register('industry')} />
+            {form.formState.errors.industry && <p id="company-industry-error" role="alert" className="text-xs text-destructive">{form.formState.errors.industry.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="company-phone">电话</Label>
-            <Input id="company-phone" placeholder="010-1234-5678" {...form.register('phone')} />
+            <Input id="company-phone" placeholder="010-1234-5678" maxLength={200} aria-invalid={Boolean(form.formState.errors.phone)} aria-describedby={form.formState.errors.phone ? "company-phone-error" : undefined} {...form.register('phone')} />
+            {form.formState.errors.phone && <p id="company-phone-error" role="alert" className="text-xs text-destructive">{form.formState.errors.phone.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="company-website">网站</Label>
-            <Input id="company-website" placeholder="https://acme.com" {...form.register('website')} />
+            <Input id="company-website" placeholder="https://acme.com" maxLength={200} aria-invalid={Boolean(form.formState.errors.website)} aria-describedby={form.formState.errors.website ? "company-website-error" : undefined} {...form.register('website')} />
+            {form.formState.errors.website && <p id="company-website-error" role="alert" className="text-xs text-destructive">{form.formState.errors.website.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="company-employees">规模（人数）</Label>
-            <Input id="company-employees" type="number" min="0" {...form.register('employees')} />
+            <Input id="company-employees" type="number" min="0" max={1_000_000} aria-invalid={Boolean(form.formState.errors.employees)} aria-describedby={form.formState.errors.employees ? "company-employees-error" : undefined} {...form.register('employees')} />
+            {form.formState.errors.employees && <p id="company-employees-error" role="alert" className="text-xs text-destructive">{form.formState.errors.employees.message}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="company-address">地址</Label>
-            <Input id="company-address" placeholder="北京市…" {...form.register('address')} />
+            <Input id="company-address" placeholder="北京市…" maxLength={200} aria-invalid={Boolean(form.formState.errors.address)} aria-describedby={form.formState.errors.address ? "company-address-error" : undefined} {...form.register('address')} />
+            {form.formState.errors.address && <p id="company-address-error" role="alert" className="text-xs text-destructive">{form.formState.errors.address.message}</p>}
           </div>
           <DialogFooter className="col-span-2 mt-1">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

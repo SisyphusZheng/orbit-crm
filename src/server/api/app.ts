@@ -12,6 +12,7 @@ import {
 } from '../middleware/security';
 import { activitiesRouter } from './routes/activities';
 import { companiesRouter } from './routes/companies';
+import { contractsRouter } from './routes/contracts';
 import { dashboardRouter } from './routes/dashboard';
 import { emailsRouter } from './routes/emails';
 import { favoritesRouter } from './routes/favorites';
@@ -96,6 +97,7 @@ app.notFound((c) => c.json({ error: '接口不存在' }, 404));
 app.route('/me', meRouter);
 app.route('/workspaces', workspacesRouter);
 app.route('/companies', companiesRouter);
+app.route('/contracts', contractsRouter);
 app.route('/people', peopleRouter);
 app.route('/opportunities', opportunitiesRouter);
 app.route('/pipeline-stages', pipelineRouter);

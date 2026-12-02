@@ -1,7 +1,7 @@
 /**
  * 数据库连接配置解析（环境自适应）：
  * - Cloudflare Workers（OpenNext）：优先使用 Hyperdrive binding（边缘连接池 → Supabase PG）；
- * - 本地 Node dev：回退 DATABASE_URL（本地 PG），开发期允许 synchronize。
+ * - 本地 Node dev：回退 DATABASE_URL（本地 PG），schema 由 SQL 迁移管理。
  */
 export interface DbConfig {
   url: string;
@@ -30,7 +30,7 @@ async function resolveHyperdrive(): Promise<HyperdriveBinding | null> {
 }
 
 export async function resolveDbConfig(): Promise<DbConfig> {
-  const synchronize = process.env.NODE_ENV !== 'production';
+  const synchronize = false;
 
   const hyperdrive = await resolveHyperdrive();
   if (hyperdrive?.connectionString) {

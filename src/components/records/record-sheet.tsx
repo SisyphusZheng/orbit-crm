@@ -5,6 +5,7 @@ import { MoreHorizontal, Pencil, Star, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
+import { DetailSheet } from '@/components/common/detail-sheet';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { api } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
 import { entityListKey, invalidateEntityWrite, queryKeys } from '@/lib/query-keys';
@@ -100,7 +101,7 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
   });
 
   return (
-    <Sheet open={Boolean(targetId)} onOpenChange={(open) => !open && onClose()}>
+    <DetailSheet open={Boolean(targetId)} onClose={onClose}>
       <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
         <SheetHeader className="border-b px-4 py-3">
           <div className="group flex items-center gap-2">
@@ -216,6 +217,6 @@ export function RecordSheet({ targetType, targetId, onClose, onEdit }: RecordShe
         loading={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
       />
-    </Sheet>
+    </DetailSheet>
   );
 }

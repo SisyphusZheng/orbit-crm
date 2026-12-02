@@ -3,9 +3,10 @@ import { Email, type EmailStatus } from '../entities/email';
 import { Person } from '../entities/person';
 import { AppError } from '../errors';
 import { repository, withTransaction, type DbExecutor } from '../db/executor';
-import { isProductionRuntime } from '../env';
+import { resolveInboundWorkspaceId } from '../domain/inbound-mail-routing';
+import { Workspace } from '../entities/workspace';
+import { isProductionRuntime, runtimeEnv } from '../env';
 import { logActivity } from './activity.service';
-import { ensureDefaultWorkspace } from './workspace.service';
 import { requireTargetInWorkspace } from './tenant';
 import type { TargetType } from '../entities/note';
 
@@ -153,46 +154,43 @@ async function saveOutbound(
 }
 
 /**
- * 入站邮件没有请求级 workspace 上下文：
- * 按发件人邮箱匹配 person —— 唯一命中则挂其工作区；无命中或跨工作区多次命中则落默认工作区（不猜）。
- */
-async function resolveInboundWorkspace(db: DbExecutor, senderEmail: string): Promise<string> {
-  if (senderEmail) {
-    const matches = await repository(db, Person).find({
-      where: { email: senderEmail },
-      select: { id: true, workspaceId: true },
-      take: 2,
-    });
-    if (matches.length === 1) return matches[0].workspaceId;
-  }
-  const defaultWorkspace = await ensureDefaultWorkspace(db);
-  return defaultWorkspace.id;
-}
-
-/**
- * 入站邮件：按发件人邮箱反查联系人，命中则挂载其记录（时间线自动归并）。
- * 幂等：同 messageId 重复投递直接返回既有记录（Webhook 重试不会写重复邮件）。
+ * 入站邮件先按收件地址确定工作区，再在该工作区内匹配联系人。
+ * 同一工作区内有 Message-ID 的投递可重试，邮件和时间线只落库一次。
  */
 export async function recordInboundEmail(
   db: DbExecutor,
   input: { from: string; to: string; subject: string; body: string; messageId?: string | null },
 ): Promise<Email> {
   const senderEmail = input.from.replace(/.*</, '').replace(/>.*$/, '').trim().toLowerCase();
-  const workspaceId = await resolveInboundWorkspace(db, senderEmail);
+  const workspaceId = resolveInboundWorkspaceId(runtimeEnv('INBOUND_WORKSPACE_ROUTES'), input.to);
+  const messageId = input.messageId?.trim() || null;
 
   return withTransaction(db, async (em) => {
+    if (!await repository(em, Workspace).existsBy({ id: workspaceId })) {
+      throw new AppError(503, '入站邮件路由对应的工作区不可用');
+    }
     const repo = repository(em, Email);
-    if (input.messageId) {
+    if (messageId) {
+      // 串行化同一投递的并发重试。事务结束时 PostgreSQL 自动释放锁。
+      await em.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [
+        `inbound-email:${workspaceId}:${messageId}`,
+      ]);
       const duplicated = await repo.findOneBy({
-        providerMessageId: input.messageId,
+        workspaceId,
+        providerMessageId: messageId,
         direction: 'in',
       });
       if (duplicated) return duplicated;
     }
 
-    const person = senderEmail
-      ? await repository(em, Person).findOne({ where: { email: senderEmail, workspaceId } })
-      : null;
+    const matches = senderEmail
+      ? await repository(em, Person).createQueryBuilder('person')
+        .where('person.workspaceId = :workspaceId', { workspaceId })
+        .andWhere('lower(person.email) = :senderEmail', { senderEmail })
+        .take(2)
+        .getMany()
+      : [];
+    const person = matches.length === 1 ? matches[0] : null;
 
     const email = await repo.save(
       repo.create({
@@ -204,7 +202,7 @@ export async function recordInboundEmail(
         body: input.body,
         isHtml: false,
         status: 'received',
-        providerMessageId: input.messageId ?? null,
+        providerMessageId: messageId,
         targetType: person ? 'person' : null,
         targetId: person?.id ?? null,
       }),
@@ -230,11 +228,7 @@ export async function updateEmailStatusByProviderId(
   providerMessageId: string,
   status: EmailStatus,
 ): Promise<void> {
-  const repo = repository(db, Email);
-  const email = await repo.findOneBy({ providerMessageId });
-  if (!email) return;
-  email.status = status;
-  await repo.save(email);
+  await repository(db, Email).update({ providerMessageId, direction: 'out' }, { status });
 }
 
 export async function listEmails(

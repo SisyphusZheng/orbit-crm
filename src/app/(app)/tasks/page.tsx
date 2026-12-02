@@ -1,10 +1,10 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { format } from 'date-fns';
+import { addDays, format, startOfDay } from 'date-fns';
 import { Building2, ListTodo, Loader2, Plus, Target, Trash2, User } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from 'cn';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
@@ -17,14 +17,14 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ViewSwitch } from '@/components/common/view-switch';
 import { api, buildQuery } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import type { Paginated, TargetType, Task } from '@/lib/types';
 
 type StatusFilter = 'open' | 'done';
-/** 进行中任务的到期筛选（客户端过滤：接口暂不支持按 dueAt 服务端筛选） */
+/** 进行中任务按本地自然日筛选 */
 type DueFilter = 'all' | 'today' | 'overdue';
 
 const DUE_FILTER_LABEL: Record<DueFilter, string> = {
@@ -52,7 +52,7 @@ const TARGET_LABEL: Record<TargetType, string> = {
 };
 
 /** 任务表列宽：标题自适应，其余固定；行高 52px 对齐 Twenty 列表 */
-const TASK_ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_88px_142px_104px_32px] items-center gap-2';
+const TASK_ROW_GRID = 'task-row grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_70px_122px_76px_32px]';
 
 /** dueAt（ISO 串）→ 本地日历日 yyyy-MM-dd；无截止/非法值返回 null（date-fns 按本地时区格式化） */
 function dueDayKey(value: string | null): string | null {
@@ -78,19 +78,30 @@ function StatusPill({ status }: { status: Task['status'] }) {
 
 /** 任务页：独立任务 + 挂载在记录上的任务（来自详情抽屉），支持状态过滤与快速新建 */
 export default function TasksPage() {
+  return <Suspense fallback={<PageContainer><ListSkeleton rows={4} /></PageContainer>}><TasksContent /></Suspense>;
+}
+
+function TasksContent() {
   const router = useRouter();
+  const params = useSearchParams();
   const [status, setStatus] = useState<StatusFilter>('open');
-  const [dueFilter, setDueFilter] = useState<DueFilter>('all');
+  const [dueFilter, setDueFilter] = useState<DueFilter>(params.get('due') === 'overdue' ? 'overdue' : 'all');
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const [page, setPage] = useState(1);
+  const today = startOfDay(new Date());
+  const since = today.toISOString();
+  const until = addDays(today, 1).toISOString();
+  const period = status === 'open' ? dueFilter : 'all';
+  const dueFrom = period === 'today' ? since : undefined;
+  const dueBefore = period === 'today' ? until : period === 'overdue' ? since : undefined;
   const listQuery = useQuery({
-    queryKey: queryKeys.tasks.page(status),
-    queryFn: () => api<Paginated<Task>>(`/tasks${buildQuery({ status, pageSize: 50 })}`),
+    queryKey: [...queryKeys.tasks.page(status), page, dueFrom, dueBefore],
+    queryFn: () => api<Paginated<Task>>(`/tasks${buildQuery({ status, page, pageSize: 50, dueFrom, dueBefore })}`),
   });
-
   const queryClient = useQueryClient();
   // 任务页与记录抽屉共享 ['tasks'] 前缀：一次失效即可同步两处 + dashboard 的待办计数
   function invalidate() {
@@ -142,27 +153,16 @@ export default function TasksPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  const tasks = listQuery.data?.items ?? [];
-  // 「今日/逾期」按本地日历日比较（yyyy-MM-dd 字典序即日期序）
-  const todayKey = format(new Date(), 'yyyy-MM-dd');
+  const visibleTasks = listQuery.data?.items ?? [];
+  const pageCount = Math.max(1, Math.ceil((listQuery.data?.total ?? 0) / 50));
+  const todayKey = format(today, 'yyyy-MM-dd');
   const dayOf = (task: Task) => dueDayKey(task.dueAt);
-  const todayCount = tasks.filter((task) => dayOf(task) === todayKey).length;
-  const overdueCount = tasks.filter((task) => {
-    const day = dayOf(task);
-    return day !== null && day < todayKey;
-  }).length;
-  const visibleTasks =
-    status === 'open' && dueFilter !== 'all'
-      ? tasks.filter((task) => {
-          const day = dayOf(task);
-          if (dueFilter === 'today') return day === todayKey;
-          return day !== null && day < todayKey;
-        })
-      : tasks;
 
   // 空态文案：区分「真没任务」与「当前筛选无匹配」，语气统一为「暂无…」
   const emptyCopy =
-    status === 'done'
+    page > 1
+      ? { title: '本页已清空', hint: '返回上一页查看任务。' }
+      : status === 'done'
       ? { title: '暂无已完成的任务', hint: '完成任务后会出现在这里，方便复盘跟进节奏。' }
       : dueFilter === 'today'
         ? { title: '今日暂无到期任务', hint: '切回「全部」查看所有进行中的任务。' }
@@ -175,8 +175,10 @@ export default function TasksPage() {
       <PageHeader title="任务" description="跟进待办事项" />
 
       <div className="space-y-5">
-        <div className="flex items-center gap-2">
+        <div className="task-composer flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
           <Input
+            className="min-w-40 flex-1"
+            maxLength={160}
             ref={inputRef}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
@@ -206,14 +208,9 @@ export default function TasksPage() {
           </Button>
         </div>
 
-        <Tabs value={status} onValueChange={(value) => setStatus(value as StatusFilter)}>
-          <TabsList>
-            <TabsTrigger value="open">进行中</TabsTrigger>
-            <TabsTrigger value="done">已完成</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <ViewSwitch label="任务状态" value={status} options={[{ value: 'open', label: '进行中' }, { value: 'done', label: '已完成' }] as const} onChange={(next) => { setPage(1); setStatus(next); }} />
 
-        {/* 到期筛选 chips：只作用于进行中列表，客户端过滤当前页数据 */}
+        {/* 进行中任务先按到期范围筛选，再分页 */}
         {status === 'open' && (
           <div className="flex items-center gap-1.5" role="group" aria-label="按到期时间筛选">
             {(['all', 'today', 'overdue'] as const).map((key) => (
@@ -221,7 +218,7 @@ export default function TasksPage() {
                 key={key}
                 type="button"
                 aria-pressed={dueFilter === key}
-                onClick={() => setDueFilter(key)}
+                onClick={() => { setPage(1); setDueFilter(key); }}
                 className={cn(
                   'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                   dueFilter === key
@@ -230,9 +227,6 @@ export default function TasksPage() {
                 )}
               >
                 {DUE_FILTER_LABEL[key]}
-                {key !== 'all' && (
-                  <span className="tabular-nums">{key === 'today' ? todayCount : overdueCount}</span>
-                )}
               </button>
             ))}
           </div>
@@ -266,11 +260,11 @@ export default function TasksPage() {
             </div>
           )}
           {visibleTasks.length > 0 && (
-            <div className="overflow-hidden rounded-xl border">
+            <div className="overflow-hidden rounded-xl border bg-card">
               <div
                 className={cn(
                   TASK_ROW_GRID,
-                  'h-9 border-b bg-muted/20 px-3 text-xs text-muted-foreground',
+                  'max-sm:hidden h-9 border-b bg-muted/20 px-3 text-xs text-muted-foreground',
                 )}
               >
                 <span className="pl-7">任务</span>
@@ -289,7 +283,7 @@ export default function TasksPage() {
                     key={task.id}
                     className={cn(
                       TASK_ROW_GRID,
-                      'group h-[52px] px-3 transition-colors hover:bg-accent/40',
+                      'group border-b last:border-0 sm:min-h-14 px-3 transition-colors hover:bg-accent/40',
                     )}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -316,7 +310,9 @@ export default function TasksPage() {
                       </p>
                     </div>
                     <div className="min-w-0">
-                      <StatusPill status={task.status} />
+                      {overdue || dueToday ? (
+                        <span className={cn('text-xs font-medium', overdue ? 'text-destructive' : 'text-primary')}>{overdue ? '已逾期' : '今日到期'}</span>
+                      ) : <StatusPill status={task.status} />}
                     </div>
                     <div className="min-w-0">
                       {status === 'open' ? (
@@ -335,7 +331,7 @@ export default function TasksPage() {
                           className={cn(
                             'h-7 w-fit max-w-full gap-1 rounded-md border-transparent bg-transparent px-1.5 text-xs shadow-none hover:bg-accent/60',
                             overdue && 'text-destructive',
-                            dueToday && 'text-amber-500',
+                            dueToday && 'text-primary',
                           )}
                         />
                       ) : (
@@ -377,6 +373,14 @@ export default function TasksPage() {
           )}
         </div>
       </div>
+
+      {listQuery.isSuccess && (pageCount > 1 || page > 1) && (
+        <nav aria-label="任务分页" className="flex items-center justify-end gap-3 text-sm">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(Math.max(1, Math.min(page - 1, pageCount)))}>上一页</Button>
+          <span>第 {page} 页 · 共 {listQuery.data.total} 条</span>
+          <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>下一页</Button>
+        </nav>
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

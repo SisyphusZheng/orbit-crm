@@ -9,6 +9,8 @@ export interface ListParams {
   status?: 'open' | 'done';
   targetType?: TargetType | null;
   targetId?: string | null;
+  dueFrom?: string;
+  dueBefore?: string;
   page?: number;
   pageSize?: number;
 }
@@ -17,6 +19,8 @@ export async function listTasks(db: DbExecutor, workspaceId: string, params: Lis
   const qb = repository(db, Task).createQueryBuilder('task');
 
   qb.where('task.workspaceId = :workspaceId', { workspaceId });
+  if (params.dueFrom) qb.andWhere('task.dueAt >= :dueFrom', { dueFrom: params.dueFrom });
+  if (params.dueBefore) qb.andWhere('task.dueAt < :dueBefore', { dueBefore: params.dueBefore });
   if (params.status) qb.andWhere('task.status = :status', { status: params.status });
   if (params.targetType && params.targetId) {
     qb.andWhere('task.targetType = :targetType AND task.targetId = :targetId', {
@@ -26,7 +30,7 @@ export async function listTasks(db: DbExecutor, workspaceId: string, params: Lis
   }
 
   // 到期日升序、无到期日在最后，再按创建时间倒序
-  qb.orderBy('task.dueAt', 'ASC', 'NULLS LAST').addOrderBy('task.createdAt', 'DESC');
+  qb.orderBy('task.dueAt', 'ASC', 'NULLS LAST').addOrderBy('task.createdAt', 'DESC').addOrderBy('task.id', 'ASC');
 
   const page = params.page ?? 1;
   const pageSize = Math.min(params.pageSize ?? 50, 100);

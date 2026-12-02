@@ -58,7 +58,7 @@ function stageColorOf(stage: PipelineStage): string {
 function stagePillStyle(stage: PipelineStage): CSSProperties {
   const color = stageColorOf(stage);
   return {
-    color: `color-mix(in srgb, ${color} 82%, var(--foreground))`,
+    color: 'var(--foreground)',
     backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)`,
   };
 }
@@ -112,7 +112,7 @@ function DealCard({ opportunity, dragging }: { opportunity: Opportunity; draggin
         )}
         {days !== null ? (
           <span className="ml-auto shrink-0 text-[11px] text-muted-foreground-weak tabular-nums">
-            {days} 天
+            停留 {days} 天
           </span>
         ) : null}
       </div>
@@ -165,7 +165,9 @@ function StageColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`flex min-h-[280px] w-[17rem] shrink-0 flex-col rounded-xl transition-colors ${
+      role="group"
+      aria-label={stageLabel(stage.name)}
+      className={`flex min-h-[280px] w-[17rem] shrink-0 flex-col rounded-xl border bg-muted/55 p-3 transition-colors ${
         isOver ? 'bg-accent/40 ring-1 ring-primary/30' : ''
       }`}
     >
@@ -225,7 +227,7 @@ function DraggableCard({
     <div
       ref={setNodeRef}
       {...attributes}
-      aria-label={`商机「${opportunity.name}」，可拖动换列，回车打开详情`}
+      title="回车查看详情，可拖动卡片换列"
       className="relative rounded-lg select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !isDragging) {

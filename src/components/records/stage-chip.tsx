@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/common/status-badge';
 import type { PipelineStage } from '@/lib/types';
 import { stageLabel } from './stage-label';
 
@@ -19,5 +19,5 @@ export function stageBadgeVariant(
 
 /** 管道阶段徽章（看板列头 / 表格 / 详情共用），阶段名统一显示中文 */
 export function StageChip({ stage }: { stage: PipelineStage }) {
-  return <Badge variant={stageBadgeVariant(stage)}>{stageLabel(stage.name)}</Badge>;
+  return <StatusBadge variant={stageBadgeVariant(stage)} label={stageLabel(stage.name)} />;
 }

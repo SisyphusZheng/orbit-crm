@@ -1,0 +1,377 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T11:52:20.382309+00:00",
+  "title": "Design System: Orbit CRM",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "displayName": "primary",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0368 262.2)",
+          "oklch(26% 0.0883 262.2)",
+          "oklch(38% 0.1325 262.2)",
+          "oklch(49% 0.1472 262.2)",
+          "oklch(61% 0.1325 262.2)",
+          "oklch(72% 0.1030 262.2)",
+          "oklch(84% 0.0662 262.2)",
+          "oklch(95% 0.0221 262.2)"
+        ]
+      },
+      "primary-foreground": {
+        "displayName": "primary-foreground",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 146.3)",
+          "oklch(26% 0.0000 146.3)",
+          "oklch(38% 0.0000 146.3)",
+          "oklch(49% 0.0000 146.3)",
+          "oklch(61% 0.0000 146.3)",
+          "oklch(72% 0.0000 146.3)",
+          "oklch(84% 0.0000 146.3)",
+          "oklch(95% 0.0000 146.3)"
+        ]
+      },
+      "foreground": {
+        "displayName": "foreground",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0136 257.6)",
+          "oklch(26% 0.0325 257.6)",
+          "oklch(38% 0.0488 257.6)",
+          "oklch(49% 0.0542 257.6)",
+          "oklch(61% 0.0488 257.6)",
+          "oklch(72% 0.0380 257.6)",
+          "oklch(84% 0.0244 257.6)",
+          "oklch(95% 0.0081 257.6)"
+        ]
+      },
+      "muted-foreground": {
+        "displayName": "muted-foreground",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0113 251.1)",
+          "oklch(26% 0.0271 251.1)",
+          "oklch(38% 0.0407 251.1)",
+          "oklch(49% 0.0452 251.1)",
+          "oklch(61% 0.0407 251.1)",
+          "oklch(72% 0.0316 251.1)",
+          "oklch(84% 0.0203 251.1)",
+          "oklch(95% 0.0068 251.1)"
+        ]
+      },
+      "background": {
+        "displayName": "background",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0011 258.3)",
+          "oklch(26% 0.0027 258.3)",
+          "oklch(38% 0.0041 258.3)",
+          "oklch(49% 0.0045 258.3)",
+          "oklch(61% 0.0041 258.3)",
+          "oklch(72% 0.0032 258.3)",
+          "oklch(84% 0.0020 258.3)",
+          "oklch(95% 0.0007 258.3)"
+        ]
+      },
+      "card": {
+        "displayName": "card",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 146.3)",
+          "oklch(26% 0.0000 146.3)",
+          "oklch(38% 0.0000 146.3)",
+          "oklch(49% 0.0000 146.3)",
+          "oklch(61% 0.0000 146.3)",
+          "oklch(72% 0.0000 146.3)",
+          "oklch(84% 0.0000 146.3)",
+          "oklch(95% 0.0000 146.3)"
+        ]
+      },
+      "border": {
+        "displayName": "border",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0044 248.0)",
+          "oklch(26% 0.0105 248.0)",
+          "oklch(38% 0.0157 248.0)",
+          "oklch(49% 0.0175 248.0)",
+          "oklch(61% 0.0157 248.0)",
+          "oklch(72% 0.0122 248.0)",
+          "oklch(84% 0.0079 248.0)",
+          "oklch(95% 0.0026 248.0)"
+        ]
+      },
+      "input": {
+        "displayName": "input",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0063 248.1)",
+          "oklch(26% 0.0151 248.1)",
+          "oklch(38% 0.0227 248.1)",
+          "oklch(49% 0.0252 248.1)",
+          "oklch(61% 0.0227 248.1)",
+          "oklch(72% 0.0176 248.1)",
+          "oklch(84% 0.0113 248.1)",
+          "oklch(95% 0.0038 248.1)"
+        ]
+      },
+      "ring": {
+        "displayName": "ring",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0309 257.9)",
+          "oklch(26% 0.0742 257.9)",
+          "oklch(38% 0.1112 257.9)",
+          "oklch(49% 0.1236 257.9)",
+          "oklch(61% 0.1112 257.9)",
+          "oklch(72% 0.0865 257.9)",
+          "oklch(84% 0.0556 257.9)",
+          "oklch(95% 0.0185 257.9)"
+        ]
+      },
+      "secondary": {
+        "displayName": "secondary",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0029 252.1)",
+          "oklch(26% 0.0069 252.1)",
+          "oklch(38% 0.0103 252.1)",
+          "oklch(49% 0.0114 252.1)",
+          "oklch(61% 0.0103 252.1)",
+          "oklch(72% 0.0080 252.1)",
+          "oklch(84% 0.0051 252.1)",
+          "oklch(95% 0.0017 252.1)"
+        ]
+      },
+      "accent": {
+        "displayName": "accent",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0047 255.5)",
+          "oklch(26% 0.0113 255.5)",
+          "oklch(38% 0.0170 255.5)",
+          "oklch(49% 0.0189 255.5)",
+          "oklch(61% 0.0170 255.5)",
+          "oklch(72% 0.0132 255.5)",
+          "oklch(84% 0.0085 255.5)",
+          "oklch(95% 0.0028 255.5)"
+        ]
+      },
+      "sidebar-accent": {
+        "displayName": "sidebar-accent",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0069 258.4)",
+          "oklch(26% 0.0166 258.4)",
+          "oklch(38% 0.0249 258.4)",
+          "oklch(49% 0.0277 258.4)",
+          "oklch(61% 0.0249 258.4)",
+          "oklch(72% 0.0194 258.4)",
+          "oklch(84% 0.0125 258.4)",
+          "oklch(95% 0.0042 258.4)"
+        ]
+      },
+      "sidebar-accent-foreground": {
+        "displayName": "sidebar-accent-foreground",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0274 259.1)",
+          "oklch(26% 0.0658 259.1)",
+          "oklch(38% 0.0987 259.1)",
+          "oklch(49% 0.1097 259.1)",
+          "oklch(61% 0.0987 259.1)",
+          "oklch(72% 0.0768 259.1)",
+          "oklch(84% 0.0494 259.1)",
+          "oklch(95% 0.0165 259.1)"
+        ]
+      },
+      "stage-ongoing": {
+        "displayName": "stage-ongoing",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0140 253.6)",
+          "oklch(26% 0.0335 253.6)",
+          "oklch(38% 0.0502 253.6)",
+          "oklch(49% 0.0558 253.6)",
+          "oklch(61% 0.0502 253.6)",
+          "oklch(72% 0.0391 253.6)",
+          "oklch(84% 0.0251 253.6)",
+          "oklch(95% 0.0084 253.6)"
+        ]
+      },
+      "stage-won": {
+        "displayName": "stage-won",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0230 170.7)",
+          "oklch(26% 0.0551 170.7)",
+          "oklch(38% 0.0827 170.7)",
+          "oklch(49% 0.0919 170.7)",
+          "oklch(61% 0.0827 170.7)",
+          "oklch(72% 0.0643 170.7)",
+          "oklch(84% 0.0413 170.7)",
+          "oklch(95% 0.0138 170.7)"
+        ]
+      },
+      "destructive": {
+        "displayName": "destructive",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0388 15.0)",
+          "oklch(26% 0.0932 15.0)",
+          "oklch(38% 0.1398 15.0)",
+          "oklch(49% 0.1554 15.0)",
+          "oklch(61% 0.1398 15.0)",
+          "oklch(72% 0.1088 15.0)",
+          "oklch(84% 0.0699 15.0)",
+          "oklch(95% 0.0233 15.0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page-title": {
+        "displayName": "页标题",
+        "purpose": "主要页面名称。"
+      },
+      "control": {
+        "displayName": "操作文字",
+        "purpose": "按钮及表单操作。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "auth-card",
+        "value": "0 18px 70px -35px color-mix(in srgb, var(--foreground) 35%, transparent)",
+        "purpose": "登录面板。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "reduced-duration",
+        "value": "0.01ms",
+        "purpose": "尊重系统减少动态效果偏好。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主操作",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "保存等操作。",
+      "html": "<button type=\"button\" class=\"ds-button\">保存</button>",
+      "css": ".ds-button{font:500 .875rem/1.25rem ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;border:0;height:2.25rem;padding:0 1rem;border-radius:8px;background:var(--primary, #244fa5);color:var(--primary-foreground, #ffffff);cursor:pointer}.ds-button:hover{background:color-mix(in srgb,var(--primary, #244fa5) 90%,transparent)}.ds-button:disabled{opacity:.5;pointer-events:none}.ds-button:focus-visible{outline:3px solid color-mix(in srgb,var(--ring, #3363a9) 50%, transparent);outline-offset:0}"
+    },
+    {
+      "name": "次操作",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "筛选等操作。",
+      "html": "<button type=\"button\" class=\"ds-button\">筛选</button>",
+      "css": ".ds-button{font:500 .875rem/1.25rem ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;border:0;height:2.25rem;padding:0 1rem;border-radius:8px;background:var(--secondary, #e7edf4);color:var(--foreground, #152741);cursor:pointer}.ds-button:hover{background:color-mix(in srgb,var(--secondary, #e7edf4) 80%,transparent)}.ds-button:disabled{opacity:.5;pointer-events:none}.ds-button:focus-visible{outline:3px solid color-mix(in srgb,var(--ring, #3363a9) 50%, transparent);outline-offset:0}"
+    },
+    {
+      "name": "边框按钮",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "取消等操作。",
+      "html": "<button type=\"button\" class=\"ds-button\">取消</button>",
+      "css": ".ds-button{font:500 .875rem/1.25rem ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;border:1px solid var(--border, #d3dde7);height:2.25rem;padding:0 1rem;border-radius:8px;background:var(--background, #f5f7fa);color:var(--foreground, #152741);cursor:pointer}.ds-button:hover{background:var(--accent, #e4edf9)}.ds-button:disabled{opacity:.5;pointer-events:none}.ds-button:focus-visible{outline:3px solid color-mix(in srgb,var(--ring, #3363a9) 50%, transparent);outline-offset:0}:host-context(.dark) .ds-button{border-color:var(--input,#536680);background:color-mix(in srgb,var(--input,#536680) 30%,transparent)}:host-context(.dark) .ds-button:hover{background:color-mix(in srgb,var(--input,#536680) 50%,transparent)}"
+    },
+    {
+      "name": "轻量按钮",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "更多等操作。",
+      "html": "<button type=\"button\" class=\"ds-button\">更多</button>",
+      "css": ".ds-button{font:500 .875rem/1.25rem ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;border:0;height:2.25rem;padding:0 1rem;border-radius:8px;background:transparent;color:var(--foreground, #152741);cursor:pointer}.ds-button:hover{background:var(--accent, #e4edf9)}.ds-button:disabled{opacity:.5;pointer-events:none}.ds-button:focus-visible{outline:3px solid color-mix(in srgb,var(--ring, #3363a9) 50%, transparent);outline-offset:0}"
+    },
+    {
+      "name": "文字链接",
+      "kind": "button",
+      "refersTo": "button-link",
+      "description": "查看记录等操作。",
+      "html": "<button type=\"button\" class=\"ds-button\">查看记录</button>",
+      "css": ".ds-button{font:500 .875rem/1.25rem ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;border:0;height:2.25rem;padding:0 1rem;border-radius:8px;background:transparent;color:var(--primary, #244fa5);cursor:pointer}.ds-button:hover{text-decoration:underline;text-underline-offset:4px}.ds-button:disabled{opacity:.5;pointer-events:none}.ds-button:focus-visible{outline:3px solid color-mix(in srgb,var(--ring, #3363a9) 50%, transparent);outline-offset:0}"
+    },
+    {
+      "name": "危险操作",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "删除等操作。",
+      "html": "<button type=\"button\" class=\"ds-button\">删除</button>",
+      "css": ".ds-button{font:500 .875rem/1.25rem ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;border:0;height:2.25rem;padding:0 1rem;border-radius:8px;background:var(--destructive, #a32b41);color:#fff;cursor:pointer}.ds-button:hover{background:color-mix(in srgb,var(--destructive, #a32b41) 90%,transparent)}.ds-button:disabled{opacity:.5;pointer-events:none}.ds-button:focus-visible{outline:3px solid color-mix(in srgb,var(--ring, #3363a9) 50%, transparent);outline-offset:0}:host-context(.dark) .ds-button{background:color-mix(in srgb,var(--destructive,#ffa3b0) 60%,transparent)}"
+    },
+    {
+      "name": "文本输入",
+      "kind": "input",
+      "refersTo": "text-input",
+      "description": "表单中的单行输入框。",
+      "html": "<input class=\"ds-input\" aria-label=\"公司名称\" placeholder=\"公司名称\">",
+      "css": ".ds-input{color:var(--foreground, #152741);font:400 1rem/1.5 ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;background:transparent;border:1px solid var(--input, #afbdcb);border-radius:8px;padding:0 .75rem;height:2.25rem}@media(min-width:768px){.ds-input{font-size:.875rem}}.ds-input::placeholder{color:var(--muted-foreground, #4b6077)}.ds-input:focus-visible{border-color:var(--ring, #3363a9);outline:3px solid color-mix(in srgb,var(--ring, #3363a9) 50%,transparent)}:host-context(.dark) .ds-input{background:color-mix(in srgb,var(--input,#536680) 30%,transparent)}"
+    },
+    {
+      "name": "当前导航项",
+      "kind": "nav",
+      "refersTo": "nav-active",
+      "description": "当前页面使用蓝底和加粗文字。",
+      "html": "<a class=\"ds-nav\" href=\"#companies\" aria-current=\"page\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M6 22V4l8-2v20M14 8h5v14M3 22h18M9 7h2M9 11h2M9 15h2\"/></svg>公司</a>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:10px;padding:0 8px;min-height:2.65rem;background:var(--sidebar-accent, #dce8fa);color:var(--sidebar-accent-foreground, #183e79);font:600 .875rem/1.25rem ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif;border-radius:6px;text-decoration:none}.ds-nav svg{color:var(--primary, #244fa5)}.ds-nav:focus-visible{outline:2px solid var(--ring, #3363a9);outline-offset:2px}"
+    },
+    {
+      "name": "赢单标签",
+      "kind": "chip",
+      "refersTo": "stage-won",
+      "description": "业务状态保留文字。",
+      "html": "<span class=\"ds-chip\">赢单</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;height:20px;box-sizing:border-box;padding:0 8px;border-radius:9999px;border:1px solid color-mix(in srgb,var(--stage-won, #14735b) 25%,transparent);background:var(--stage-won-soft,color-mix(in oklab,var(--stage-won, #14735b) 12%,var(--card, #ffffff)));color:var(--stage-won, #14735b);font:500 .75rem/1 ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif}"
+    },
+    {
+      "name": "内容卡片",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "用于汇总和分组展示。",
+      "html": "<section class=\"ds-card\"><strong>管道概览</strong></section>",
+      "css": ".ds-card{border-radius:14px;border:1px solid var(--border, #d3dde7);background:var(--card, #ffffff);color:var(--foreground, #152741);padding:24px;box-shadow:0 1px 3px #0001,0 1px 2px #0001;font:1rem/1.5 ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "明亮的销售工作台",
+    "overview": "销售在同一工作区内查询客户、更新商机和处理回访。默认浅色用冷白画布衬托记录表，用墨蓝标题确定阅读起点。切换深色后，内容面板比外层画布更亮，当前导航和键盘焦点依然清晰。",
+    "keyCharacteristics": [
+      "固定的桌面导航与独立滚动的内容区",
+      "带文字的阶段状态和对齐的业务数字",
+      "窄屏导航抽屉与分行的任务记录"
+    ],
+    "rules": [
+      {
+        "name": "The Stage Label Rule",
+        "body": "进行中、赢单和输单均显示状态文字；颜色用于辅助扫描。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "用当前页底色和加粗文字标明所处位置。",
+      "用等宽数字对齐同组金额和数量。"
+    ],
+    "donts": [
+      "避免用孤立的彩点表达商机状态。",
+      "避免把默认主题的颜色值直接写入业务组件。"
+    ]
+  }
+}

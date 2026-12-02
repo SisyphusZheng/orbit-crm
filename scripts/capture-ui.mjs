@@ -41,6 +41,7 @@ async function table(page) {
 }
 
 const dark = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
+await dark.addInitScript(() => localStorage.setItem('theme', 'dark'));
 await shoot(dark, 'dashboard-dark', async (p) => {
   await p.goto(`${BASE}/dashboard`);
   await settle(p);
@@ -62,7 +63,7 @@ await shoot(dark, 'deals-kanban-dark', async (p) => {
 await shoot(dark, 'deals-table-dark', async (p) => {
   await p.goto(`${BASE}/deals`);
   await settle(p);
-  await p.getByRole('tab', { name: /表格/ }).click();
+  await p.getByRole('button', { name: '表格', exact: true }).click();
   await p.waitForTimeout(800);
   await table(p);
 });

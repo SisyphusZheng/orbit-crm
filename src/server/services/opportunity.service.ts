@@ -9,6 +9,7 @@ import { PipelineStage } from '../entities/pipeline-stage';
 import { Task } from '../entities/task';
 import { AppError } from '../errors';
 import { logActivity } from './activity.service';
+import { requireTargetInWorkspace } from './tenant';
 
 export const OPPORTUNITY_SORT_FIELDS = [
   'name',
@@ -56,7 +57,8 @@ export async function listOpportunities(
   }
 
   const sortBy = params.sortBy ?? 'createdAt';
-  qb.orderBy(`opportunity.${sortBy}`, params.order === 'asc' ? 'ASC' : 'DESC');
+  const order = params.order === 'asc' ? 'ASC' : 'DESC';
+  qb.orderBy(`opportunity.${sortBy}`, order).addOrderBy('opportunity.id', order);
 
   const page = params.page ?? 1;
   const pageSize = Math.min(params.pageSize ?? 100, 200);
@@ -103,6 +105,15 @@ function terminalPatch(
   };
 }
 
+async function validateOpportunityLinks(
+  db: DbExecutor,
+  workspaceId: string,
+  { companyId, contactId }: Pick<Nullable<Opportunity>, 'companyId' | 'contactId'>,
+): Promise<void> {
+  if (companyId != null) await requireTargetInWorkspace(db, workspaceId, 'company', companyId);
+  if (contactId != null) await requireTargetInWorkspace(db, workspaceId, 'person', contactId);
+}
+
 export async function createOpportunity(
   db: DbExecutor,
   workspaceId: string,
@@ -111,6 +122,7 @@ export async function createOpportunity(
 ): Promise<Opportunity> {
   return withTransaction(db, async (em) => {
     const stage = await requireStage(em, workspaceId, dto.stageId);
+    await validateOpportunityLinks(em, workspaceId, dto);
     const now = new Date();
     const repo = repository(em, Opportunity);
     const opportunity = repo.create({
@@ -151,6 +163,7 @@ export async function updateOpportunity(
     const repo = repository(em, Opportunity);
     const opportunity = await repo.findOne({ where: { id, workspaceId }, relations: { stage: true } });
     if (!opportunity) throw AppError.notFound('商机不存在');
+    await validateOpportunityLinks(em, workspaceId, dto);
 
     const previousStage = opportunity.stage;
     const nextStageId = dto.stageId ?? opportunity.stageId;
@@ -209,7 +222,7 @@ export async function updateOpportunity(
 
     // 保存后的实体不含更新后的关联，重载一次保证响应数据自洽
     const reloaded = await repo.findOne({
-      where: { id: saved.id },
+      where: { id: saved.id, workspaceId },
       relations: { stage: true, company: true, contact: true },
     });
     return reloaded ?? saved;

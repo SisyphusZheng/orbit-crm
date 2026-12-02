@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     ".open-next/**",
     ".wrangler/**",
     "coverage/**",
+    // 上游设计工具附带的浏览器引擎独立发行。
+    ".agents/skills/impeccable/scripts/**",
     // 本地工具缓存
     ".v2c/**",
   ]),

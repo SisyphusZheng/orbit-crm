@@ -2,10 +2,12 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Unique,
   UpdateDateColumn,
 } from 'typeorm';
 import type { LostReason } from '../domain/lost-reasons';
@@ -14,6 +16,22 @@ import { Person } from './person';
 import { PipelineStage } from './pipeline-stage';
 
 @Entity('opportunities')
+@Unique('UQ_opportunities_workspace_id_company', ['workspaceId', 'id', 'companyId'])
+// 公司/联系人被删除时，先由单列外键清空关联 ID，再检查工作区。
+@ForeignKey(() => Company, ['workspaceId', 'companyId'], ['workspaceId', 'id'], {
+  name: 'FK_opportunities_workspace_company',
+  onDelete: 'NO ACTION',
+  deferrable: 'INITIALLY DEFERRED',
+})
+@ForeignKey(() => Person, ['workspaceId', 'contactId'], ['workspaceId', 'id'], {
+  name: 'FK_opportunities_workspace_contact',
+  onDelete: 'NO ACTION',
+  deferrable: 'INITIALLY DEFERRED',
+})
+@ForeignKey(() => PipelineStage, ['workspaceId', 'stageId'], ['workspaceId', 'id'], {
+  name: 'FK_opportunities_workspace_stage',
+  onDelete: 'RESTRICT',
+})
 export class Opportunity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -52,6 +70,7 @@ export class Opportunity {
   @JoinColumn({ name: 'companyId' })
   company: Company | null;
 
+  @Index('IDX_opportunities_contactId')
   @Column({ type: 'uuid', nullable: true })
   contactId: string | null;
 
