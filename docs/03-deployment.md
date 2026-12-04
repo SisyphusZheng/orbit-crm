@@ -227,3 +227,18 @@ curl -s https://<worker-domain>/api/ready     # → {"ok":true}（数据库 SELE
 - `synchronize` 在所有环境被禁用 → schema 演进必须走 `src/server/db/migrations/*.sql` + `pnpm db:migrate`。
 - 工作区权限由成员关系和 Orbit API 查询控制，复合外键约束关键记录的关联归属。按步骤 1 限制 Supabase Data API 的直接访问。
 - 迁移必须按编号顺序执行；生产库禁止手工改表，schema 变更一律新增迁移文件。
+
+## 从旧版本升级
+
+本地 PostgreSQL 17 测试中，004 库升级到 013 后保留了旧合同和 13 条商机。旧商机的负责人可以为空，新增加的需求、交接和信号在未录入时为空，不会虚构历史。若旧库已有 `schema_migrations`，备份后直接 `pnpm db:migrate`。没有迁移记录的旧库必须逐项核对已有 schema，再使用 `node scripts/db-migrate.mjs --baseline-through=004_contracts.sql` 仅登记已核实的 001–004，然后运行迁移。不要对不匹配的 schema 盲目 baseline。
+
+先以 PostgreSQL 客户端备份，再恢复到**另一个全新数据库**演练（示例中的两个变量须指向不同库）：
+
+```bash
+pg_dump -Fc "$DATABASE_URL" -f orbit-before-upgrade.dump
+createdb orbit_restore_check
+pg_restore --exit-on-error -d "$RESTORE_DATABASE_URL" orbit-before-upgrade.dump
+# 核对旧记录、迁移记录和关键页面后，再对目标库执行迁移。
+```
+
+恢复演练使用独立数据库。备份文件保存于仓库之外。
